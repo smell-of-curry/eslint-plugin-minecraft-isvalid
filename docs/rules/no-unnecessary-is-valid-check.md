@@ -1,0 +1,45 @@
+# no-unnecessary-is-valid-check
+
+Warn when checking `isValid` on references already known to be valid.
+
+This is the counterpart to [`require-is-valid-check`](./require-is-valid-check.md).
+A reference branded as validated (e.g. `ValidPlayer`) is guaranteed valid within
+the synchronous scope where it was obtained, so re-checking `isValid` there is
+redundant noise.
+
+The rule deliberately does **not** warn when the re-check is justified:
+
+- after an `await`/`yield` (the handle may have been invalidated),
+- when the branded reference comes from an outer scope and is reached through a
+  deferred (non-synchronous) callback,
+- for a `for...of` loop variable when the loop body awaits.
+
+## ✅ Correct
+
+```ts
+// Re-check after an await is legitimate.
+const player = world.getAllPlayers()[0];
+await system.waitTicks(1);
+if (player.isValid) player.kill();
+
+// Plain (non-branded) references must still be checked.
+function onHit(player: Player) {
+  if (player.isValid) player.kill();
+}
+```
+
+## ❌ Incorrect
+
+```ts
+const player = world.getAllPlayers()[0];
+if (player.isValid) {
+  // already valid here
+  player.kill();
+}
+
+world.getAllPlayers().forEach(player => {
+  if (player.isValid) player.kill(); // already valid
+});
+```
+
+This rule requires [type information](https://typescript-eslint.io/getting-started/typed-linting).

@@ -1,0 +1,34 @@
+---
+description: High-level architecture of the eslint-plugin-minecraft-isvalid package
+alwaysApply: true
+---
+
+# Plugin architecture
+
+This repo is a type-aware ESLint plugin for the Minecraft Bedrock Script API.
+
+- `src/index.ts` is the plugin entry: `meta`, the `rules` map, and the
+  `configs.recommended` flat config. New rules must be registered here.
+- `src/rules/*.ts` — one rule per file, each exporting the rule as the
+  **default export**, created via `createRule` from `src/utils/createRule.ts`.
+- `src/utils/*` — split by concern:
+  - `constants.ts`: the validated-reference brand string, sync-callback method
+    set, and the default `trackedTypes` / `trackedModules` / `safeProperties`.
+  - `ast.ts`: AST-only helpers (no `TypeChecker`).
+  - `types.ts`: `TypeChecker`-based helpers + brand detection.
+  - `scope.ts`: scope-graph reasoning (outer-scope, sync/safe callbacks,
+    for-of-await).
+  - `callbacks.ts`: detection of "pre-validated" callbacks (event handlers
+    whose parameters are already branded).
+- `valid-types.d.ts` is the shipped `@minecraft/server` augmentation that
+  defines the `Valid*` brand. The brand property name here MUST equal
+  `VALID_REFERENCE_BRAND` in `src/utils/constants.ts`.
+
+Key mental model: a reference is either **plain** (must be validated before each
+non-safe use) or **branded/validated** (trusted in its synchronous scope, only
+flagged when it crosses an invalidation boundary — `await`/`yield`, a deferred
+callback, or an awaiting `for...of`). Reads of `safeProperties` never require a
+check — `safeProperties` is a type-scoped `Record<typeName, string[]>` (default
+`{ Entity: ['id', 'typeId'] }`). Tracked-type and safe-property resolution are
+inheritance-aware: they walk a value's base types, so a base entry (`Entity`,
+`Component`) transparently covers every subclass.

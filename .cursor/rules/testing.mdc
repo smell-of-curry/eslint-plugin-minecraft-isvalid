@@ -1,0 +1,22 @@
+---
+description: How to write and run the type-aware rule tests
+globs: tests/**/*.ts
+alwaysApply: false
+---
+
+# Testing
+
+- Tests use `@typescript-eslint/rule-tester` and are **type-aware**. Build the
+  tester via `createRuleTester()` from `tests/rule-tester.ts`, which points the
+  parser at `tests/fixtures/tsconfig.json`.
+- The `@minecraft/server` surface used by tests is stubbed in
+  `tests/fixtures/minecraft.d.ts`, including the `Valid*` brand. When a test
+  needs more API surface, extend that stub — do NOT add the real (beta)
+  `@minecraft/server` dependency.
+- Mirror real-world edge cases: a branded reference used synchronously (no
+  report), the same reference leaked into `system.run` (report), `for...of` with
+  an awaiting body, sync `forEach`/`map` callbacks, event-payload parameters,
+  `entity is ValidEntity` type guards, and `id`/`typeId` safe-property reads.
+- Run with `npm test`. Assert outcomes through `RuleTester` `valid`/`invalid`
+  cases with `messageId`s — never by manual inspection.
+- Keep each case named (`name:`) so failures are easy to locate.

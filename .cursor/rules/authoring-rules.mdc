@@ -1,0 +1,25 @@
+---
+description: Conventions for authoring or editing ESLint rules in src/rules
+globs: src/rules/*.ts
+alwaysApply: false
+---
+
+# Authoring rules
+
+- Create rules with the shared `createRule` (from `../utils`) so the generated
+  docs URL matches `docs/rules/<name>.md`. Add that doc file for every rule.
+- Export the rule as the **default export**; also register it in `src/index.ts`.
+- Put reusable logic in `src/utils/*`, not inline in the rule. AST-only helpers
+  belong in `utils/ast.ts`; type-checker logic in `utils/types.ts` /
+  `utils/callbacks.ts`; scope logic in `utils/scope.ts`.
+- Prefer early returns and one-line guards over nested conditionals.
+- Finish every JSDoc block you start (`@param` / `@returns` / `@throws`).
+- These rules are type-aware: obtain services with
+  `ESLintUtils.getParserServices(context)` and the checker via
+  `services.program.getTypeChecker()`.
+- Brand detection must use `VALID_REFERENCE_BRAND`; never hardcode the string.
+- Any behavior change requires matching valid/invalid cases in
+  `tests/<name>.test.ts` covering: `await`, deferred callbacks
+  (`system.run`/`runTimeout`), `for...of` with/without await, sync array
+  callbacks, pre-validated event payloads, type-guard narrowing, and safe
+  properties.

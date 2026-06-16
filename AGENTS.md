@@ -1,0 +1,101 @@
+# AGENTS.md
+
+Guidance for AI agents and contributors working in this repository.
+
+## What this project is
+
+`eslint-plugin-minecraft-isvalid` is a small, focused, **type-aware** ESLint
+plugin for the Minecraft Bedrock Script API (`@minecraft/server`). It ships two
+rules plus a `Valid*` type-branding augmentation that the rules use to reason
+about which references are known-valid.
+
+## Repository layout
+
+```
+src/
+  index.ts                 # plugin entry: meta, rules map, recommended config
+  rules/
+    require-is-valid-check.ts        # type: 'problem'  (default: error)
+    no-unnecessary-is-valid-check.ts # type: 'suggestion' (default: warn)
+  utils/
+    constants.ts   # brand string, sync-callback methods, rule defaults
+    ast.ts         # AST shape helpers (no type info)
+    types.ts       # TypeScript type-checker helpers + brand detection
+    scope.ts       # scope-graph helpers (outer-scope / callback reasoning)
+    callbacks.ts   # "pre-validated callback" detection (event handlers)
+    createRule.ts  # shared ESLintUtils.RuleCreator with docs URLs
+    index.ts       # barrel re-export
+valid-types.d.ts   # shipped @minecraft/server augmentation (the Valid* brand)
+docs/rules/*.md    # one doc per rule (linked from each rule's meta.docs.url)
+tests/
+  rule-tester.ts   # type-aware RuleTester wired for vitest
+  *.test.ts        # valid/invalid cases per rule
+  fixtures/        # stub @minecraft/server + tsconfig for typed tests
+```
+
+## Core concepts (read before editing rules)
+
+- **The brand.** A validated reference carries the structural property
+  `__validMinecraftReferenceBrand` (see `VALID_REFERENCE_BRAND` in
+  `utils/constants.ts`). It **must** stay in sync with `valid-types.d.ts`.
+- **Plain vs. branded references.**
+  - Plain (unbranded) tracked references must be validated before every
+    non-safe use.
+  - Branded references are trusted in their synchronous scope and only flagged
+    when they cross an invalidation boundary (a deferred callback, or a
+    `for...of` loop whose body awaits).
+- **Invalidation points.** `await`/`yield`, deferred callbacks (`system.run`,
+  `system.runTimeout`, …), and awaiting `for...of` loops.
+- **Safe properties.** Type-scoped (a `Record<typeName, string[]>`): only
+  `Entity.id` / `Entity.typeId` are safe by default, inherited by subclasses.
+  `typeId` is **not** assumed safe on `Block`, `ContainerSlot`, etc.
+- **Tracked types/modules** are configurable; defaults live in
+  `utils/constants.ts`. Tracking and safe-property lookups are
+  **inheritance-aware** — they walk a value's base types, so listing a base
+  (`Entity`, `Component`) covers every subclass.
+
+## Conventions
+
+- Keep `utils/` modules single-purpose. AST-only helpers (no `TypeChecker`) go
+  in `ast.ts`; anything needing types goes in `types.ts`/`callbacks.ts`; scope
+  graph logic goes in `scope.ts`.
+- Rules are created via the shared `createRule` so docs URLs stay consistent.
+- Every rule needs a matching `docs/rules/<name>.md` (the URL is generated from
+  the rule name).
+- Prefer early returns and one-line guards.
+- Complete any JSDoc block you start (`@param`/`@returns`/`@throws`).
+
+## Workflow
+
+1. `npm install`
+2. Make changes under `src/`.
+3. Add or update tests in `tests/` (every behavior change needs a test).
+4. `npm test` — type-aware rule tests (vitest).
+5. `npm run typecheck && npm run lint && npm run format:check`
+6. `npm run build` — emits `dist/`.
+
+### Adding a new rule
+
+1. Create `src/rules/<name>.ts` exporting the rule as the default export.
+2. Register it in `src/index.ts` (`rules` map + recommended config if relevant).
+3. Add `docs/rules/<name>.md`.
+4. Add `tests/<name>.test.ts` with valid/invalid cases (cover edge cases:
+   await, deferred callbacks, for-of-await, sync callbacks, event payloads,
+   type-guard narrowing, safe properties).
+
+## Testing notes
+
+- Tests are **type-aware**: `tests/rule-tester.ts` points the parser at
+  `tests/fixtures/tsconfig.json`, and `tests/fixtures/minecraft.d.ts` stubs the
+  `@minecraft/server` surface (including the `Valid*` brand). Extend that stub
+  when a test needs more API surface — do not add the real (beta) dependency.
+- The rules fail silently on malformed input by design; assert behavior with
+  `RuleTester`, never by eyeballing.
+
+## Do not
+
+- Do not change the brand string without updating `valid-types.d.ts` and every
+  test fixture.
+- Do not add `@minecraft/server` as a dependency; the shipped `valid-types.d.ts`
+  is consumed by downstream projects that already have it.
+- Do not commit `dist/` (it is built on publish via `prepublishOnly`).
