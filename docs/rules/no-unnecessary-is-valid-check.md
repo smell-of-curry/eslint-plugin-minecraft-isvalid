@@ -9,7 +9,9 @@ redundant noise.
 
 The rule deliberately does **not** warn when the re-check is justified:
 
-- after an `await`/`yield` (the handle may have been invalidated),
+- after an `await`/`yield` on the path reaching the check (the handle may have
+  been invalidated; a mutually exclusive branch that awaits and then
+  returns/throws does not taint the continuation),
 - when the branded reference comes from an outer scope and is reached through a
   deferred (non-synchronous) callback,
 - for a `for...of` loop variable when the loop body awaits.

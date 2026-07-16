@@ -15,10 +15,20 @@ equivalent narrowing) before such references are used.
   (e.g. a parameter typed `Player`). These must be validated before any
   non-safe use.
 - **Branded references** — a validated reference (e.g. `ValidPlayer`, produced
-  by the shipped `valid-types` augmentation). These are trusted in the
-  synchronous scope where they were obtained, and only flagged when they leak
-  across an invalidation boundary (a deferred callback, or a `for...of` loop
-  that awaits).
+  by the shipped `valid-types` augmentation). The brand is trusted in the
+  synchronous stretch where it was obtained (including sync
+  `map`/`filter`/`forEach` callbacks and branded member paths like
+  `viewed.block`). An `await`/`yield` that can reach the use clears that trust,
+  so a later use must recheck `isValid`. Awaits that only run on a mutually
+  exclusive early-exit branch (`if (!x.isValid) { await …; return; }`) do
+  **not** taint the continuation. Captures into a deferred callback
+  (`system.run`, `runTimeout`, `Promise.then`, an event handler closing over an
+  outer handle, …) also require revalidation. Pre-validated event _parameters_
+  are valid inside that event callback only; capturing them into a nested
+  deferred callback still requires revalidation.
+- **Plain aliases** — assigning a plain tracked handle to a new variable does
+  **not** make the alias known-valid. Only branded/prevalidated values are
+  treated as known-valid at declaration/assignment.
 
 Reads of [`safeProperties`](#options) never require a check, because they do not
 throw on invalidated handles. This is **type-scoped**: by default only
@@ -59,8 +69,19 @@ function onHit(player: Player) {
 
 const player = world.getAllPlayers()[0];
 system.run(() => {
-  player.kill(); // may be invalid by the time the callback runs
+  player.kill(); // branded capture still needs revalidation
 });
+
+world.afterEvents.entityHurt.subscribe(event => {
+  system.run(() => {
+    event.hurtEntity.kill(); // event payload capture needs revalidation
+  });
+});
+
+function useAlias(player: Player) {
+  const alias = player;
+  alias.kill(); // plain alias is not known-valid at declaration
+}
 
 async function tick() {
   for (const p of world.getAllPlayers()) {

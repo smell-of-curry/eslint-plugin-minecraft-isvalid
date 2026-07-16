@@ -103,10 +103,14 @@ function callbackTypeHasPrevalidatedParams(
   }
   for (const cbSig of sigs) {
     for (const cbParam of cbSig.getParameters()) {
-      const decls = cbParam.getDeclarations?.();
-      const cbParamType = decls?.length
-        ? checker.getTypeAtLocation(decls[0])
-        : checker.getTypeOfSymbolAtLocation(cbParam, contextNode);
+      // Prefer symbol typing at the call site so generic aliases like
+      // `ValidEventCallback<T>` keep their instantiated Valid* members.
+      // `getTypeAtLocation(decl)` on the alias parameter stays generic and
+      // misses the brand.
+      const cbParamType = checker.getTypeOfSymbolAtLocation(
+        cbParam,
+        contextNode
+      );
       if (typeOrMembersHavePrevalidatedBrand(cbParamType, checker, contextNode))
         return true;
     }

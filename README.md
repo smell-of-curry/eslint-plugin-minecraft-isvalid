@@ -156,6 +156,10 @@ type that matches the value you expect: `ValidPlayer`, `ValidEntity`,
 `ValidBlock`, `ValidContainer`, `ValidContainerSlot`, `ValidEntityComponent`,
 and so on.
 
+`ValidItemStack` remains as a deprecated source-compatibility alias for
+`ItemStack`. `ItemStack` has no `isValid` lifecycle and is intentionally not a
+tracked or branded validity handle.
+
 The brand means "known valid at this point in synchronous execution." If the
 function itself crosses an invalidation boundary, re-check before using the
 handle again:

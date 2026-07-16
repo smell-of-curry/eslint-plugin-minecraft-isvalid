@@ -30,6 +30,13 @@ declare module '@minecraft/server' {
     getComponent<T extends string>(
       componentId: T
     ): ValidCallbackValue<EntityComponentReturnType<T>> | undefined;
+    getBlockFromViewDirection(options?: { maxDistance?: number }):
+      | {
+          block: ValidBlock;
+          face: string;
+          faceLocation: { x: number; y: number; z: number };
+        }
+      | undefined;
   }
 
   export class Player extends Entity {
@@ -82,6 +89,7 @@ declare module '@minecraft/server' {
   export class Block {
     readonly isValid: boolean;
     readonly typeId: string;
+    readonly location: { x: number; y: number; z: number };
     setType(typeId: string): void;
   }
 
@@ -112,8 +120,33 @@ declare module '@minecraft/server' {
     subscribe(callback: (event: EntityHurtAfterEvent) => void): void;
   }
 
+  /**
+   * Mirrors shipped valid-types: unbranded event fields + subscribe overload
+   * that brands via ValidEventCallback (first overload stays plain Player).
+   */
+  export type ValidEventCallback<TEvent> = (arg0: {
+    [K in keyof TEvent]: TEvent[K] extends Player
+      ? ValidPlayer
+      : TEvent[K] extends Entity
+        ? ValidEntity
+        : TEvent[K];
+  }) => void;
+
+  export interface PlayerSpawnAfterEvent {
+    readonly player: Player;
+    readonly initialSpawn: boolean;
+  }
+
+  export interface PlayerSpawnAfterEventSignal {
+    subscribe(callback: (event: PlayerSpawnAfterEvent) => void): void;
+    subscribe(
+      callback: ValidEventCallback<PlayerSpawnAfterEvent>
+    ): ValidEventCallback<PlayerSpawnAfterEvent>;
+  }
+
   export interface WorldAfterEvents {
     readonly entityHurt: EntityHurtAfterEventSignal;
+    readonly playerSpawn: PlayerSpawnAfterEventSignal;
   }
 
   export class World {

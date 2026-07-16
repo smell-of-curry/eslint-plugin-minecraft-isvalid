@@ -44,7 +44,11 @@ declare module '@minecraft/server' {
   export type ValidEntityInventoryComponent =
     ValidMinecraftReference<EntityInventoryComponent>;
   export type ValidInventoryComponent = ValidEntityInventoryComponent;
-  export type ValidItemStack = ValidMinecraftReference<ItemStack>;
+  /**
+   * @deprecated Use {@link ItemStack}. ItemStack has no `isValid` lifecycle;
+   * this alias remains only for backwards-compatible imports.
+   */
+  export type ValidItemStack = ItemStack;
   export type ValidPlayer = ValidMinecraftReference<Player>;
   export type ValidScreenDisplay = ValidMinecraftReference<ScreenDisplay>;
   export type ValidSimulatedPlayer = ValidPlayer;
@@ -73,21 +77,19 @@ declare module '@minecraft/server' {
                   ? ValidContainerSlot
                   : T extends Dimension
                     ? ValidDimension
-                    : T extends ItemStack
-                      ? ValidItemStack
-                      : T extends Entity
-                        ? ValidEntity
-                        : T extends (...args: any[]) => any
-                          ? T
-                          : T extends readonly (infer U)[]
-                            ? readonly ValidCallbackValue<U>[]
-                            : T extends Array<infer U>
-                              ? ValidCallbackValue<U>[]
-                              : T extends object
-                                ? T & {
-                                    [K in keyof T]: ValidCallbackValue<T[K]>;
-                                  }
-                                : T;
+                    : T extends Entity
+                      ? ValidEntity
+                      : T extends (...args: any[]) => any
+                        ? T
+                        : T extends readonly (infer U)[]
+                          ? readonly ValidCallbackValue<U>[]
+                          : T extends Array<infer U>
+                            ? ValidCallbackValue<U>[]
+                            : T extends object
+                              ? T & {
+                                  [K in keyof T]: ValidCallbackValue<T[K]>;
+                                }
+                              : T;
   interface World {
     getAllPlayers(): ValidPlayer[];
     getPlayers(options?: Minecraft.EntityQueryOptions): ValidPlayer[];
@@ -124,6 +126,7 @@ declare module '@minecraft/server' {
     south(steps?: number): ValidBlock | undefined;
     east(steps?: number): ValidBlock | undefined;
     west(steps?: number): ValidBlock | undefined;
+    offset(offset: Minecraft.Vector3): ValidBlock | undefined;
   }
   interface Container {
     getSlot(slot: number): ValidContainerSlot;
@@ -145,7 +148,8 @@ declare module '@minecraft/server' {
   }
   interface EffectAddAfterEventSignal {
     subscribe(
-      callback: ValidEventCallback<Minecraft.EffectAddAfterEvent>
+      callback: ValidEventCallback<Minecraft.EffectAddAfterEvent>,
+      options?: Minecraft.EntityEventOptions
     ): ValidEventCallback<Minecraft.EffectAddAfterEvent>;
     unsubscribe(
       callback: ValidEventCallback<Minecraft.EffectAddAfterEvent>
@@ -170,7 +174,8 @@ declare module '@minecraft/server' {
   }
   interface EntityHealAfterEventSignal {
     subscribe(
-      callback: ValidEventCallback<Minecraft.EntityHealAfterEvent>
+      callback: ValidEventCallback<Minecraft.EntityHealAfterEvent>,
+      options?: Minecraft.EntityHealEventOptions
     ): ValidEventCallback<Minecraft.EntityHealAfterEvent>;
     unsubscribe(
       callback: ValidEventCallback<Minecraft.EntityHealAfterEvent>
@@ -178,7 +183,8 @@ declare module '@minecraft/server' {
   }
   interface EntityHealBeforeEventSignal {
     subscribe(
-      callback: ValidEventCallback<Minecraft.EntityHealBeforeEvent>
+      callback: ValidEventCallback<Minecraft.EntityHealBeforeEvent>,
+      options?: Minecraft.EntityHealEventOptions
     ): ValidEventCallback<Minecraft.EntityHealBeforeEvent>;
     unsubscribe(
       callback: ValidEventCallback<Minecraft.EntityHealBeforeEvent>
@@ -186,7 +192,8 @@ declare module '@minecraft/server' {
   }
   interface EntityHitBlockAfterEventSignal {
     subscribe(
-      callback: ValidEventCallback<Minecraft.EntityHitBlockAfterEvent>
+      callback: ValidEventCallback<Minecraft.EntityHitBlockAfterEvent>,
+      options?: Minecraft.EntityEventOptions
     ): ValidEventCallback<Minecraft.EntityHitBlockAfterEvent>;
     unsubscribe(
       callback: ValidEventCallback<Minecraft.EntityHitBlockAfterEvent>
@@ -194,7 +201,8 @@ declare module '@minecraft/server' {
   }
   interface EntityHitEntityAfterEventSignal {
     subscribe(
-      callback: ValidEventCallback<Minecraft.EntityHitEntityAfterEvent>
+      callback: ValidEventCallback<Minecraft.EntityHitEntityAfterEvent>,
+      options?: Minecraft.EntityEventOptions
     ): ValidEventCallback<Minecraft.EntityHitEntityAfterEvent>;
     unsubscribe(
       callback: ValidEventCallback<Minecraft.EntityHitEntityAfterEvent>
@@ -211,7 +219,8 @@ declare module '@minecraft/server' {
   }
   interface EntityHurtBeforeEventSignal {
     subscribe(
-      callback: ValidEventCallback<Minecraft.EntityHurtBeforeEvent>
+      callback: ValidEventCallback<Minecraft.EntityHurtBeforeEvent>,
+      options?: Minecraft.EntityHurtBeforeEventOptions
     ): ValidEventCallback<Minecraft.EntityHurtBeforeEvent>;
     unsubscribe(
       callback: ValidEventCallback<Minecraft.EntityHurtBeforeEvent>
@@ -219,7 +228,8 @@ declare module '@minecraft/server' {
   }
   interface EntityItemDropAfterEventSignal {
     subscribe(
-      callback: ValidEventCallback<Minecraft.EntityItemDropAfterEvent>
+      callback: ValidEventCallback<Minecraft.EntityItemDropAfterEvent>,
+      options?: Minecraft.EntityItemDropEventOptions
     ): ValidEventCallback<Minecraft.EntityItemDropAfterEvent>;
     unsubscribe(
       callback: ValidEventCallback<Minecraft.EntityItemDropAfterEvent>
@@ -227,7 +237,8 @@ declare module '@minecraft/server' {
   }
   interface EntityItemPickupAfterEventSignal {
     subscribe(
-      callback: ValidEventCallback<Minecraft.EntityItemPickupAfterEvent>
+      callback: ValidEventCallback<Minecraft.EntityItemPickupAfterEvent>,
+      options?: Minecraft.EntityItemPickupEventOptions
     ): ValidEventCallback<Minecraft.EntityItemPickupAfterEvent>;
     unsubscribe(
       callback: ValidEventCallback<Minecraft.EntityItemPickupAfterEvent>
@@ -235,7 +246,8 @@ declare module '@minecraft/server' {
   }
   interface EntityItemPickupBeforeEventSignal {
     subscribe(
-      callback: ValidEventCallback<Minecraft.EntityItemPickupBeforeEvent>
+      callback: ValidEventCallback<Minecraft.EntityItemPickupBeforeEvent>,
+      options?: Minecraft.EntityItemPickupEventOptions
     ): ValidEventCallback<Minecraft.EntityItemPickupBeforeEvent>;
     unsubscribe(
       callback: ValidEventCallback<Minecraft.EntityItemPickupBeforeEvent>
@@ -292,7 +304,8 @@ declare module '@minecraft/server' {
   }
   interface PlayerBreakBlockBeforeEventSignal {
     subscribe(
-      callback: ValidEventCallback<Minecraft.PlayerBreakBlockBeforeEvent>
+      callback: ValidEventCallback<Minecraft.PlayerBreakBlockBeforeEvent>,
+      options?: Minecraft.BlockEventOptions
     ): ValidEventCallback<Minecraft.PlayerBreakBlockBeforeEvent>;
     unsubscribe(
       callback: ValidEventCallback<Minecraft.PlayerBreakBlockBeforeEvent>
@@ -349,7 +362,8 @@ declare module '@minecraft/server' {
   }
   interface PlayerPlaceBlockBeforeEventSignal {
     subscribe(
-      callback: ValidEventCallback<Minecraft.PlayerPlaceBlockBeforeEvent>
+      callback: ValidEventCallback<Minecraft.PlayerPlaceBlockBeforeEvent>,
+      options?: Minecraft.BlockEventOptions
     ): ValidEventCallback<Minecraft.PlayerPlaceBlockBeforeEvent>;
     unsubscribe(
       callback: ValidEventCallback<Minecraft.PlayerPlaceBlockBeforeEvent>
@@ -379,6 +393,412 @@ declare module '@minecraft/server' {
     ): ValidEventCallback<Minecraft.PistonActivateAfterEvent>;
     unsubscribe(
       callback: ValidEventCallback<Minecraft.PistonActivateAfterEvent>
+    ): void;
+  }
+
+  // --- Additional known-safe API return branding ---
+  interface Dimension {
+    getTopmostBlock(
+      locationXZ: Minecraft.VectorXZ,
+      minHeight?: number
+    ): ValidBlock | undefined;
+    getBlockAbove(
+      location: Minecraft.Vector3,
+      options?: Minecraft.BlockRaycastOptions
+    ): ValidBlock | undefined;
+    getBlockBelow(
+      location: Minecraft.Vector3,
+      options?: Minecraft.BlockRaycastOptions
+    ): ValidBlock | undefined;
+    getBlockFromRay(
+      location: Minecraft.Vector3,
+      direction: Minecraft.Vector3,
+      options?: Minecraft.BlockRaycastOptions
+    ):
+      | {
+          block: ValidBlock;
+          face: Minecraft.Direction;
+          faceLocation: Minecraft.Vector3;
+        }
+      | undefined;
+    getEntitiesFromRay(
+      location: Minecraft.Vector3,
+      direction: Minecraft.Vector3,
+      options?: Minecraft.EntityRaycastOptions
+    ): { distance: number; entity: ValidEntity }[];
+    spawnEntity<T = never>(
+      identifier: Minecraft.EntityIdentifierType<NoInfer<T>>,
+      location: Minecraft.Vector3,
+      options?: Minecraft.SpawnEntityOptions
+    ): ValidEntity;
+    spawnItem(
+      itemStack: Minecraft.ItemStack,
+      location: Minecraft.Vector3
+    ): ValidEntity;
+  }
+
+  // Event methods are functions, so ValidCallbackValue leaves them unbranded —
+  // overload return types for getters that expose live handles.
+  interface ProjectileHitBlockAfterEvent {
+    getBlockHit(): {
+      block: ValidBlock;
+      face: Minecraft.Direction;
+      faceLocation: Minecraft.Vector3;
+    };
+  }
+  interface ProjectileHitEntityAfterEvent {
+    getEntityHit(): { entity?: ValidEntity };
+  }
+  interface ExplosionAfterEvent {
+    getImpactedBlocks(): ValidBlock[];
+  }
+
+  // --- Custom component registry overloads ---
+  interface BlockComponentRegistry {
+    registerCustomComponent(
+      name: string,
+      customComponent: ValidBlockCustomComponent
+    ): void;
+  }
+  interface ItemComponentRegistry {
+    registerCustomComponent(
+      name: string,
+      itemCustomComponent: ValidItemCustomComponent
+    ): void;
+  }
+
+  // --- Additional EventSignal subscribe overloads (Valid* payloads) ---
+  interface BlockContainerClosedAfterEventSignal {
+    subscribe(
+      callback: ValidEventCallback<Minecraft.BlockContainerClosedAfterEvent>,
+      options?: Minecraft.BlockContainerAccessEventOptions
+    ): ValidEventCallback<Minecraft.BlockContainerClosedAfterEvent>;
+    unsubscribe(
+      callback: ValidEventCallback<Minecraft.BlockContainerClosedAfterEvent>
+    ): void;
+  }
+  interface BlockContainerOpenedAfterEventSignal {
+    subscribe(
+      callback: ValidEventCallback<Minecraft.BlockContainerOpenedAfterEvent>,
+      options?: Minecraft.BlockContainerAccessEventOptions
+    ): ValidEventCallback<Minecraft.BlockContainerOpenedAfterEvent>;
+    unsubscribe(
+      callback: ValidEventCallback<Minecraft.BlockContainerOpenedAfterEvent>
+    ): void;
+  }
+  interface BlockExplodeAfterEventSignal {
+    subscribe(
+      callback: ValidEventCallback<Minecraft.BlockExplodeAfterEvent>
+    ): ValidEventCallback<Minecraft.BlockExplodeAfterEvent>;
+    unsubscribe(
+      callback: ValidEventCallback<Minecraft.BlockExplodeAfterEvent>
+    ): void;
+  }
+  interface ButtonPushAfterEventSignal {
+    subscribe(
+      callback: ValidEventCallback<Minecraft.ButtonPushAfterEvent>
+    ): ValidEventCallback<Minecraft.ButtonPushAfterEvent>;
+    unsubscribe(
+      callback: ValidEventCallback<Minecraft.ButtonPushAfterEvent>
+    ): void;
+  }
+  interface ChatSendAfterEventSignal {
+    subscribe(
+      callback: ValidEventCallback<Minecraft.ChatSendAfterEvent>
+    ): ValidEventCallback<Minecraft.ChatSendAfterEvent>;
+    unsubscribe(
+      callback: ValidEventCallback<Minecraft.ChatSendAfterEvent>
+    ): void;
+  }
+  interface ChatSendBeforeEventSignal {
+    subscribe(
+      callback: ValidEventCallback<Minecraft.ChatSendBeforeEvent>
+    ): ValidEventCallback<Minecraft.ChatSendBeforeEvent>;
+    unsubscribe(
+      callback: ValidEventCallback<Minecraft.ChatSendBeforeEvent>
+    ): void;
+  }
+  interface EntityContainerClosedAfterEventSignal {
+    subscribe(
+      callback: ValidEventCallback<Minecraft.EntityContainerClosedAfterEvent>,
+      options?: Minecraft.EntityContainerAccessEventOptions
+    ): ValidEventCallback<Minecraft.EntityContainerClosedAfterEvent>;
+    unsubscribe(
+      callback: ValidEventCallback<Minecraft.EntityContainerClosedAfterEvent>
+    ): void;
+  }
+  interface EntityContainerOpenedAfterEventSignal {
+    subscribe(
+      callback: ValidEventCallback<Minecraft.EntityContainerOpenedAfterEvent>,
+      options?: Minecraft.EntityContainerAccessEventOptions
+    ): ValidEventCallback<Minecraft.EntityContainerOpenedAfterEvent>;
+    unsubscribe(
+      callback: ValidEventCallback<Minecraft.EntityContainerOpenedAfterEvent>
+    ): void;
+  }
+  interface EntityHealthChangedAfterEventSignal {
+    subscribe(
+      callback: ValidEventCallback<Minecraft.EntityHealthChangedAfterEvent>,
+      options?: Minecraft.EntityEventOptions
+    ): ValidEventCallback<Minecraft.EntityHealthChangedAfterEvent>;
+    unsubscribe(
+      callback: ValidEventCallback<Minecraft.EntityHealthChangedAfterEvent>
+    ): void;
+  }
+  interface EntityStartSneakingAfterEventSignal {
+    subscribe(
+      callback: ValidEventCallback<Minecraft.EntityStartSneakingAfterEvent>,
+      options?: Minecraft.EntitySneakingChangedEventOptions
+    ): ValidEventCallback<Minecraft.EntityStartSneakingAfterEvent>;
+    unsubscribe(
+      callback: ValidEventCallback<Minecraft.EntityStartSneakingAfterEvent>
+    ): void;
+  }
+  interface EntityUpgradeAfterEventSignal {
+    subscribe(
+      callback: ValidEventCallback<Minecraft.EntityUpgradeAfterEvent>,
+      options?: Minecraft.EntityDataDrivenTriggerEventOptions
+    ): ValidEventCallback<Minecraft.EntityUpgradeAfterEvent>;
+    unsubscribe(
+      callback: ValidEventCallback<Minecraft.EntityUpgradeAfterEvent>
+    ): void;
+  }
+  interface ExplosionAfterEventSignal {
+    subscribe(
+      callback: ValidEventCallback<Minecraft.ExplosionAfterEvent>
+    ): ValidEventCallback<Minecraft.ExplosionAfterEvent>;
+    unsubscribe(
+      callback: ValidEventCallback<Minecraft.ExplosionAfterEvent>
+    ): void;
+  }
+  interface ExplosionBeforeEventSignal {
+    subscribe(
+      callback: ValidEventCallback<Minecraft.ExplosionBeforeEvent>
+    ): ValidEventCallback<Minecraft.ExplosionBeforeEvent>;
+    unsubscribe(
+      callback: ValidEventCallback<Minecraft.ExplosionBeforeEvent>
+    ): void;
+  }
+  interface ItemCompleteUseAfterEventSignal {
+    subscribe(
+      callback: ValidEventCallback<Minecraft.ItemCompleteUseAfterEvent>
+    ): ValidEventCallback<Minecraft.ItemCompleteUseAfterEvent>;
+    unsubscribe(
+      callback: ValidEventCallback<Minecraft.ItemCompleteUseAfterEvent>
+    ): void;
+  }
+  interface ItemReleaseUseAfterEventSignal {
+    subscribe(
+      callback: ValidEventCallback<Minecraft.ItemReleaseUseAfterEvent>
+    ): ValidEventCallback<Minecraft.ItemReleaseUseAfterEvent>;
+    unsubscribe(
+      callback: ValidEventCallback<Minecraft.ItemReleaseUseAfterEvent>
+    ): void;
+  }
+  interface ItemStartUseAfterEventSignal {
+    subscribe(
+      callback: ValidEventCallback<Minecraft.ItemStartUseAfterEvent>
+    ): ValidEventCallback<Minecraft.ItemStartUseAfterEvent>;
+    unsubscribe(
+      callback: ValidEventCallback<Minecraft.ItemStartUseAfterEvent>
+    ): void;
+  }
+  interface ItemStartUseOnAfterEventSignal {
+    subscribe(
+      callback: ValidEventCallback<Minecraft.ItemStartUseOnAfterEvent>
+    ): ValidEventCallback<Minecraft.ItemStartUseOnAfterEvent>;
+    unsubscribe(
+      callback: ValidEventCallback<Minecraft.ItemStartUseOnAfterEvent>
+    ): void;
+  }
+  interface ItemStopUseAfterEventSignal {
+    subscribe(
+      callback: ValidEventCallback<Minecraft.ItemStopUseAfterEvent>
+    ): ValidEventCallback<Minecraft.ItemStopUseAfterEvent>;
+    unsubscribe(
+      callback: ValidEventCallback<Minecraft.ItemStopUseAfterEvent>
+    ): void;
+  }
+  interface ItemStopUseOnAfterEventSignal {
+    subscribe(
+      callback: ValidEventCallback<Minecraft.ItemStopUseOnAfterEvent>
+    ): ValidEventCallback<Minecraft.ItemStopUseOnAfterEvent>;
+    unsubscribe(
+      callback: ValidEventCallback<Minecraft.ItemStopUseOnAfterEvent>
+    ): void;
+  }
+  interface LeverActionAfterEventSignal {
+    subscribe(
+      callback: ValidEventCallback<Minecraft.LeverActionAfterEvent>
+    ): ValidEventCallback<Minecraft.LeverActionAfterEvent>;
+    unsubscribe(
+      callback: ValidEventCallback<Minecraft.LeverActionAfterEvent>
+    ): void;
+  }
+  interface PlayerButtonInputAfterEventSignal {
+    subscribe(
+      callback: ValidEventCallback<Minecraft.PlayerButtonInputAfterEvent>,
+      options?: Minecraft.InputEventOptions
+    ): ValidEventCallback<Minecraft.PlayerButtonInputAfterEvent>;
+    unsubscribe(
+      callback: ValidEventCallback<Minecraft.PlayerButtonInputAfterEvent>
+    ): void;
+  }
+  interface PlayerCancelBreakingBlockAfterEventSignal {
+    subscribe(
+      callback: ValidEventCallback<Minecraft.PlayerCancelBreakingBlockAfterEvent>,
+      options?: Minecraft.PlayerBreakingBlockEventOptions
+    ): ValidEventCallback<Minecraft.PlayerCancelBreakingBlockAfterEvent>;
+    unsubscribe(
+      callback: ValidEventCallback<Minecraft.PlayerCancelBreakingBlockAfterEvent>
+    ): void;
+  }
+  interface PlayerDimensionChangeAfterEventSignal {
+    subscribe(
+      callback: ValidEventCallback<Minecraft.PlayerDimensionChangeAfterEvent>
+    ): ValidEventCallback<Minecraft.PlayerDimensionChangeAfterEvent>;
+    unsubscribe(
+      callback: ValidEventCallback<Minecraft.PlayerDimensionChangeAfterEvent>
+    ): void;
+  }
+  interface PlayerEmoteAfterEventSignal {
+    subscribe(
+      callback: ValidEventCallback<Minecraft.PlayerEmoteAfterEvent>
+    ): ValidEventCallback<Minecraft.PlayerEmoteAfterEvent>;
+    unsubscribe(
+      callback: ValidEventCallback<Minecraft.PlayerEmoteAfterEvent>
+    ): void;
+  }
+  interface PlayerGameModeChangeAfterEventSignal {
+    subscribe(
+      callback: ValidEventCallback<Minecraft.PlayerGameModeChangeAfterEvent>
+    ): ValidEventCallback<Minecraft.PlayerGameModeChangeAfterEvent>;
+    unsubscribe(
+      callback: ValidEventCallback<Minecraft.PlayerGameModeChangeAfterEvent>
+    ): void;
+  }
+  interface PlayerGameModeChangeBeforeEventSignal {
+    subscribe(
+      callback: ValidEventCallback<Minecraft.PlayerGameModeChangeBeforeEvent>
+    ): ValidEventCallback<Minecraft.PlayerGameModeChangeBeforeEvent>;
+    unsubscribe(
+      callback: ValidEventCallback<Minecraft.PlayerGameModeChangeBeforeEvent>
+    ): void;
+  }
+  interface PlayerHotbarSelectedSlotChangeAfterEventSignal {
+    subscribe(
+      callback: ValidEventCallback<Minecraft.PlayerHotbarSelectedSlotChangeAfterEvent>,
+      options?: Minecraft.HotbarEventOptions
+    ): ValidEventCallback<Minecraft.PlayerHotbarSelectedSlotChangeAfterEvent>;
+    unsubscribe(
+      callback: ValidEventCallback<Minecraft.PlayerHotbarSelectedSlotChangeAfterEvent>
+    ): void;
+  }
+  interface PlayerInputModeChangeAfterEventSignal {
+    subscribe(
+      callback: ValidEventCallback<Minecraft.PlayerInputModeChangeAfterEvent>
+    ): ValidEventCallback<Minecraft.PlayerInputModeChangeAfterEvent>;
+    unsubscribe(
+      callback: ValidEventCallback<Minecraft.PlayerInputModeChangeAfterEvent>
+    ): void;
+  }
+  interface PlayerInputPermissionCategoryChangeAfterEventSignal {
+    subscribe(
+      callback: ValidEventCallback<Minecraft.PlayerInputPermissionCategoryChangeAfterEvent>
+    ): ValidEventCallback<Minecraft.PlayerInputPermissionCategoryChangeAfterEvent>;
+    unsubscribe(
+      callback: ValidEventCallback<Minecraft.PlayerInputPermissionCategoryChangeAfterEvent>
+    ): void;
+  }
+  interface PlayerInventoryItemChangeAfterEventSignal {
+    subscribe(
+      callback: ValidEventCallback<Minecraft.PlayerInventoryItemChangeAfterEvent>,
+      options?: Minecraft.InventoryItemEventOptions
+    ): ValidEventCallback<Minecraft.PlayerInventoryItemChangeAfterEvent>;
+    unsubscribe(
+      callback: ValidEventCallback<Minecraft.PlayerInventoryItemChangeAfterEvent>
+    ): void;
+  }
+  interface PlayerStartBreakingBlockAfterEventSignal {
+    subscribe(
+      callback: ValidEventCallback<Minecraft.PlayerStartBreakingBlockAfterEvent>,
+      options?: Minecraft.PlayerBreakingBlockEventOptions
+    ): ValidEventCallback<Minecraft.PlayerStartBreakingBlockAfterEvent>;
+    unsubscribe(
+      callback: ValidEventCallback<Minecraft.PlayerStartBreakingBlockAfterEvent>
+    ): void;
+  }
+  interface PlayerSwingStartAfterEventSignal {
+    subscribe(
+      callback: ValidEventCallback<Minecraft.PlayerSwingStartAfterEvent>,
+      options?: Minecraft.PlayerSwingEventOptions
+    ): ValidEventCallback<Minecraft.PlayerSwingStartAfterEvent>;
+    unsubscribe(
+      callback: ValidEventCallback<Minecraft.PlayerSwingStartAfterEvent>
+    ): void;
+  }
+  interface PlayerUseNameTagAfterEventSignal {
+    subscribe(
+      callback: ValidEventCallback<Minecraft.PlayerUseNameTagAfterEvent>
+    ): ValidEventCallback<Minecraft.PlayerUseNameTagAfterEvent>;
+    unsubscribe(
+      callback: ValidEventCallback<Minecraft.PlayerUseNameTagAfterEvent>
+    ): void;
+  }
+  interface PressurePlatePopAfterEventSignal {
+    subscribe(
+      callback: ValidEventCallback<Minecraft.PressurePlatePopAfterEvent>
+    ): ValidEventCallback<Minecraft.PressurePlatePopAfterEvent>;
+    unsubscribe(
+      callback: ValidEventCallback<Minecraft.PressurePlatePopAfterEvent>
+    ): void;
+  }
+  interface PressurePlatePushAfterEventSignal {
+    subscribe(
+      callback: ValidEventCallback<Minecraft.PressurePlatePushAfterEvent>
+    ): ValidEventCallback<Minecraft.PressurePlatePushAfterEvent>;
+    unsubscribe(
+      callback: ValidEventCallback<Minecraft.PressurePlatePushAfterEvent>
+    ): void;
+  }
+  interface ProjectileHitBlockAfterEventSignal {
+    subscribe(
+      callback: ValidEventCallback<Minecraft.ProjectileHitBlockAfterEvent>
+    ): ValidEventCallback<Minecraft.ProjectileHitBlockAfterEvent>;
+    unsubscribe(
+      callback: ValidEventCallback<Minecraft.ProjectileHitBlockAfterEvent>
+    ): void;
+  }
+  interface ProjectileHitEntityAfterEventSignal {
+    subscribe(
+      callback: ValidEventCallback<Minecraft.ProjectileHitEntityAfterEvent>
+    ): ValidEventCallback<Minecraft.ProjectileHitEntityAfterEvent>;
+    unsubscribe(
+      callback: ValidEventCallback<Minecraft.ProjectileHitEntityAfterEvent>
+    ): void;
+  }
+  interface ServerMessageAfterEventSignal {
+    subscribe(
+      callback: ValidEventCallback<Minecraft.MessageReceiveAfterEvent>
+    ): ValidEventCallback<Minecraft.MessageReceiveAfterEvent>;
+    unsubscribe(
+      callback: ValidEventCallback<Minecraft.MessageReceiveAfterEvent>
+    ): void;
+  }
+  interface TargetBlockHitAfterEventSignal {
+    subscribe(
+      callback: ValidEventCallback<Minecraft.TargetBlockHitAfterEvent>
+    ): ValidEventCallback<Minecraft.TargetBlockHitAfterEvent>;
+    unsubscribe(
+      callback: ValidEventCallback<Minecraft.TargetBlockHitAfterEvent>
+    ): void;
+  }
+  interface TripWireTripAfterEventSignal {
+    subscribe(
+      callback: ValidEventCallback<Minecraft.TripWireTripAfterEvent>
+    ): ValidEventCallback<Minecraft.TripWireTripAfterEvent>;
+    unsubscribe(
+      callback: ValidEventCallback<Minecraft.TripWireTripAfterEvent>
     ): void;
   }
 }

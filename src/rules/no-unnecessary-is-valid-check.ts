@@ -39,15 +39,19 @@ export const noUnnecessaryIsValidCheck = createRule<RuleOptions, MessageIds>({
     const checker = services.program.getTypeChecker();
     const sourceCode = context.sourceCode;
 
-    let awaitSeen = false;
-    const awaitStack: boolean[] = [];
+    let invalidationSeen = false;
+    const invalidationStack: boolean[] = [];
+    const invalidationBeforeExitingBranch = new WeakMap<
+      TSESTree.Statement,
+      boolean
+    >();
 
     function enterFunction() {
-      awaitStack.push(awaitSeen);
-      awaitSeen = false;
+      invalidationStack.push(invalidationSeen);
+      invalidationSeen = false;
     }
     function exitFunction() {
-      awaitSeen = awaitStack.pop() ?? false;
+      invalidationSeen = invalidationStack.pop() ?? false;
     }
 
     return {
@@ -58,11 +62,23 @@ export const noUnnecessaryIsValidCheck = createRule<RuleOptions, MessageIds>({
       FunctionDeclaration: enterFunction,
       'FunctionDeclaration:exit': exitFunction,
 
-      AwaitExpression() {
-        awaitSeen = true;
+      AwaitExpression(node) {
+        markInvalidation(node);
+      },
+      YieldExpression(node) {
+        markInvalidation(node);
       },
       ForOfStatement(node: TSESTree.ForOfStatement) {
-        if (node.await) awaitSeen = true;
+        if (node.await) markInvalidation(node);
+      },
+      'BlockStatement:exit'(node) {
+        restoreInvalidationAfterExitingBranch(node);
+      },
+      'ReturnStatement:exit'(node) {
+        restoreInvalidationAfterExitingBranch(node);
+      },
+      'ThrowStatement:exit'(node) {
+        restoreInvalidationAfterExitingBranch(node);
       },
 
       MemberExpression(node) {
@@ -83,6 +99,75 @@ export const noUnnecessaryIsValidCheck = createRule<RuleOptions, MessageIds>({
       },
     };
 
+    function markInvalidation(node: TSESTree.Node): void {
+      const exitingBranch = findAlwaysExitingIfBranch(node);
+      if (
+        exitingBranch &&
+        !invalidationBeforeExitingBranch.has(exitingBranch)
+      ) {
+        invalidationBeforeExitingBranch.set(exitingBranch, invalidationSeen);
+      }
+      invalidationSeen = true;
+    }
+
+    function restoreInvalidationAfterExitingBranch(
+      node: TSESTree.Statement
+    ): void {
+      const previous = invalidationBeforeExitingBranch.get(node);
+      if (previous === undefined) return;
+      invalidationSeen = previous;
+      invalidationBeforeExitingBranch.delete(node);
+    }
+
+    function findAlwaysExitingIfBranch(
+      node: TSESTree.Node
+    ): TSESTree.Statement | null {
+      let current: TSESTree.Node | undefined = node.parent ?? undefined;
+      while (current) {
+        if (
+          current.type === AST_NODE_TYPES.ArrowFunctionExpression ||
+          current.type === AST_NODE_TYPES.FunctionExpression ||
+          current.type === AST_NODE_TYPES.FunctionDeclaration
+        ) {
+          return null;
+        }
+
+        const parent: TSESTree.Node | undefined = current.parent ?? undefined;
+        if (parent?.type === AST_NODE_TYPES.IfStatement) {
+          if (
+            parent.consequent === current &&
+            branchGuaranteesFunctionExit(parent.consequent)
+          ) {
+            return parent.consequent;
+          }
+          if (
+            parent.alternate === current &&
+            branchGuaranteesFunctionExit(parent.alternate)
+          ) {
+            return parent.alternate;
+          }
+        }
+        current = parent;
+      }
+      return null;
+    }
+
+    function branchGuaranteesFunctionExit(
+      statement: TSESTree.Statement | null | undefined
+    ): boolean {
+      if (!statement) return false;
+      if (
+        statement.type === AST_NODE_TYPES.ReturnStatement ||
+        statement.type === AST_NODE_TYPES.ThrowStatement
+      ) {
+        return true;
+      }
+      if (statement.type !== AST_NODE_TYPES.BlockStatement) return false;
+      return branchGuaranteesFunctionExit(
+        statement.body[statement.body.length - 1]
+      );
+    }
+
     function reportIfPrevalidated(
       expression: TSESTree.LeftHandSideExpression,
       reportNode: TSESTree.Node
@@ -90,7 +175,7 @@ export const noUnnecessaryIsValidCheck = createRule<RuleOptions, MessageIds>({
       const type = getTypeOfNode(expression);
       if (!type) return;
       if (!isPrevalidatedType(type)) return;
-      if (awaitSeen) return;
+      if (invalidationSeen) return;
 
       const rootId = getRootIdentifier(expression);
       if (rootId) {

@@ -40,12 +40,15 @@ tests/
   `utils/constants.ts`). It **must** stay in sync with `valid-types.d.ts`.
 - **Plain vs. branded references.**
   - Plain (unbranded) tracked references must be validated before every
-    non-safe use.
-  - Branded references are trusted in their synchronous scope and only flagged
-    when they cross an invalidation boundary (a deferred callback, or a
-    `for...of` loop whose body awaits).
+    non-safe use. Plain aliases are **not** auto-guarded at declaration.
+  - Branded references are trusted in their synchronous scope (incl. sync
+    `map`/`filter`/`forEach`) and flagged when captured into a deferred
+    callback or used after a `for...of` body awaits. Pre-validated event
+    parameters are valid in that callback only — nested deferred captures of
+    those handles still need revalidation.
 - **Invalidation points.** `await`/`yield`, deferred callbacks (`system.run`,
-  `system.runTimeout`, …), and awaiting `for...of` loops.
+  `system.runTimeout`, `Promise.then`, event callbacks that close over outer
+  handles, …), and awaiting `for...of` loops.
 - **Safe properties.** Type-scoped (a `Record<typeName, string[]>`): only
   `Entity.id` / `Entity.typeId` are safe by default, inherited by subclasses.
   `typeId` is **not** assumed safe on `Block`, `ContainerSlot`, etc.

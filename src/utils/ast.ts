@@ -84,15 +84,19 @@ export function getRootIdentifier(
 }
 
 /**
- * Recursively determines whether a subtree contains an `await` expression,
- * without descending into nested function boundaries (which have their own
- * async context).
+ * Recursively determines whether a subtree contains an `await` or `yield`
+ * expression, without descending into nested function boundaries (which have
+ * their own async/generator context).
  *
  * @param node The AST node to inspect.
- * @returns true if an `await` appears anywhere in the subtree.
+ * @returns true if an `await` or `yield` appears anywhere in the subtree.
  */
 export function subtreeContainsAwait(node: TSESTree.Node): boolean {
-  if (node.type === AST_NODE_TYPES.AwaitExpression) return true;
+  if (
+    node.type === AST_NODE_TYPES.AwaitExpression ||
+    node.type === AST_NODE_TYPES.YieldExpression
+  )
+    return true;
   if (
     node.type === AST_NODE_TYPES.ArrowFunctionExpression ||
     node.type === AST_NODE_TYPES.FunctionExpression ||

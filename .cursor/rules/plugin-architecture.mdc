@@ -16,8 +16,9 @@ This repo is a type-aware ESLint plugin for the Minecraft Bedrock Script API.
     set, and the default `trackedTypes` / `trackedModules` / `safeProperties`.
   - `ast.ts`: AST-only helpers (no `TypeChecker`).
   - `types.ts`: `TypeChecker`-based helpers + brand detection.
-  - `scope.ts`: scope-graph reasoning (outer-scope, sync/safe callbacks,
-    for-of-await).
+  - `scope.ts`: scope-graph reasoning (outer-scope, sync-callback boundaries,
+    for-of-await). Safe capture boundaries are sync-only; prevalidated event
+    callbacks do not make outer captures safe.
   - `callbacks.ts`: detection of "pre-validated" callbacks (event handlers
     whose parameters are already branded).
 - `valid-types.d.ts` is the shipped `@minecraft/server` augmentation that
@@ -25,10 +26,12 @@ This repo is a type-aware ESLint plugin for the Minecraft Bedrock Script API.
   `VALID_REFERENCE_BRAND` in `src/utils/constants.ts`.
 
 Key mental model: a reference is either **plain** (must be validated before each
-non-safe use) or **branded/validated** (trusted in its synchronous scope, only
-flagged when it crosses an invalidation boundary — `await`/`yield`, a deferred
-callback, or an awaiting `for...of`). Reads of `safeProperties` never require a
-check — `safeProperties` is a type-scoped `Record<typeName, string[]>` (default
+non-safe use; plain aliases are not auto-guarded) or **branded/validated**
+(trusted in its synchronous scope, flagged when captured into a deferred
+callback — `system.run` / `Promise.then` / event close-over — or after
+`await`/`yield` / awaiting `for...of`). Prevalidated event parameters are valid
+inside that callback only. Reads of `safeProperties` never require a check —
+`safeProperties` is a type-scoped `Record<typeName, string[]>` (default
 `{ Entity: ['id', 'typeId'] }`). Tracked-type and safe-property resolution are
 inheritance-aware: they walk a value's base types, so a base entry (`Entity`,
 `Component`) transparently covers every subclass.

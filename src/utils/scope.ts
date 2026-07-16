@@ -3,12 +3,9 @@ import {
   type TSESLint,
   type TSESTree,
 } from '@typescript-eslint/utils';
-import type * as ts from 'typescript';
 
 import { subtreeContainsAwait } from './ast';
-import { isPrevalidatedCallbackNode } from './callbacks';
 import { SYNC_CALLBACK_METHODS } from './constants';
-import type { TypeAwareServices } from './types';
 
 type Scope = TSESLint.Scope.Scope;
 type SourceCode = Readonly<TSESLint.SourceCode>;
@@ -103,51 +100,33 @@ export function isOnlyThroughSyncCallbacks(
 }
 
 /**
- * Like {@link isOnlyThroughSyncCallbacks}, but also treats callbacks whose
- * parameter type includes a pre-validated reference as safe boundaries.
+ * Whether an outer capture is only reached through safe (synchronous)
+ * callback boundaries.
+ *
+ * Pre-validated event callbacks make their *parameters* known-valid at the
+ * binding site; they do **not** make outer captured handles safe. Deferred
+ * callbacks (`system.run`, `Promise.then`, event handlers that close over an
+ * outer handle, …) are never safe boundaries for captures.
  *
  * @param identifier The identifier reference to inspect.
  * @param sourceCode The source code, used to resolve scopes.
- * @param services Type-aware parser services.
- * @param checker The TypeScript type checker.
- * @returns true if the reference is only reached through safe callbacks.
+ * @returns true if the reference is only reached through sync callbacks.
  */
 export function isOnlyThroughSafeCallbacks(
   identifier: TSESTree.Identifier,
-  sourceCode: SourceCode,
-  services: TypeAwareServices,
-  checker: ts.TypeChecker
+  sourceCode: SourceCode
 ): boolean {
-  const accessScope = sourceCode.getScope(identifier);
-  const declScope = findDeclaringScope(accessScope, identifier.name);
-  if (!declScope) return false;
-
-  const declFunctionScope = getNearestFunctionScope(declScope);
-  let current = getNearestFunctionScope(accessScope);
-
-  while (current && current !== declFunctionScope) {
-    const block = current.block;
-    if (isPrevalidatedCallbackNode(block, services, checker)) return true;
-    if (!isSyncCallbackNode(block)) {
-      if (!current.upper) return false;
-      current = getNearestFunctionScope(current.upper);
-      continue;
-    }
-    if (!current.upper) return false;
-    current = getNearestFunctionScope(current.upper);
-  }
-
-  return true;
+  return isOnlyThroughSyncCallbacks(identifier, sourceCode);
 }
 
 /**
  * Determines whether an identifier is the loop variable of a `for...of` loop
- * whose body contains an `await` (so the reference may be invalidated between
- * iterations).
+ * whose body contains an `await`/`yield` (so the reference may be invalidated
+ * between iterations).
  *
  * @param identifier The identifier reference to inspect.
  * @param sourceCode The source code, used to resolve scopes.
- * @returns true if the identifier is a for-of variable in an awaiting loop.
+ * @returns true if the identifier is a for-of variable in an awaiting/yielding loop.
  */
 export function isForOfVariableInLoopWithAwait(
   identifier: TSESTree.Identifier,

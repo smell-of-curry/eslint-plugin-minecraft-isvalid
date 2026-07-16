@@ -41,6 +41,61 @@ ruleTester.run('no-unnecessary-is-valid-check', rule, {
         });
       `,
     },
+    {
+      name: 'isValid check inside deferred callback on nested event capture is allowed',
+      code: `
+        import { world, system } from '@minecraft/server';
+        world.afterEvents.entityHurt.subscribe(event => {
+          system.run(() => {
+            if (event.hurtEntity.isValid) {
+              event.hurtEntity.kill();
+            }
+          });
+        });
+      `,
+    },
+    {
+      name: 'branded reference re-checked after a yield is legitimate',
+      code: `
+        import { world } from '@minecraft/server';
+        function* f() {
+          const player = world.getAllPlayers()[0];
+          yield;
+          if (player.isValid) {
+            player.kill();
+          }
+        }
+      `,
+    },
+    {
+      name: 'isValid inside awaiting early-return branch remains legitimate',
+      code: `
+        import { world, system } from '@minecraft/server';
+        async function f(skip: boolean) {
+          const player = world.getAllPlayers()[0];
+          if (skip) {
+            await system.waitTicks(1);
+            if (player.isValid) player.kill();
+            return;
+          }
+          player.kill();
+        }
+      `,
+    },
+    {
+      name: 'isValid after await and labeled break remains legitimate',
+      code: `
+        import { world, system } from '@minecraft/server';
+        async function f() {
+          const player = world.getAllPlayers()[0];
+          outer: for (;;) {
+            await system.waitTicks(1);
+            break outer;
+          }
+          if (player.isValid) player.kill();
+        }
+      `,
+    },
   ],
   invalid: [
     {
@@ -79,6 +134,21 @@ ruleTester.run('no-unnecessary-is-valid-check', rule, {
               player.kill();
             }
           });
+        }
+      `,
+      errors: [{ messageId: 'unnecessaryIsValidCheck' }],
+    },
+    {
+      name: 'early-return await does not taint branded continuation',
+      code: `
+        import { world, system } from '@minecraft/server';
+        async function f(skip: boolean) {
+          const player = world.getAllPlayers()[0];
+          if (skip) {
+            await system.waitTicks(1);
+            return;
+          }
+          if (player.isValid) player.kill();
         }
       `,
       errors: [{ messageId: 'unnecessaryIsValidCheck' }],

@@ -57,6 +57,24 @@ ruleTester.run('require-is-valid-check', rule, {
       `,
     },
     {
+      name: 'destructured ValidEventCallback player trusted without annotation',
+      code: `
+        import { world } from '@minecraft/server';
+        world.afterEvents.playerSpawn.subscribe(({ player }) => {
+          player.kill();
+        });
+      `,
+    },
+    {
+      name: 'ValidEventCallback player member trusted without annotation',
+      code: `
+        import { world } from '@minecraft/server';
+        world.afterEvents.playerSpawn.subscribe(event => {
+          event.player.kill();
+        });
+      `,
+    },
+    {
       name: 'reference narrowed through a Valid* type-guard predicate',
       code: `
         import { Entity, isValidEntity } from '@minecraft/server';
@@ -80,26 +98,14 @@ ruleTester.run('require-is-valid-check', rule, {
       `,
     },
     {
-      name: 'branded reference guarded at declaration is trusted in a deferred callback',
+      name: 'branded sync alias is known valid at declaration',
       code: `
-        import { world, system } from '@minecraft/server';
+        import { world } from '@minecraft/server';
         function f() {
           const player = world.getAllPlayers()[0];
-          system.run(() => {
-            player.kill();
-          });
+          const alias = player;
+          alias.kill();
         }
-      `,
-    },
-    {
-      name: 'pre-validated event payload is trusted inside a nested deferred callback',
-      code: `
-        import { world, system } from '@minecraft/server';
-        world.afterEvents.entityHurt.subscribe(event => {
-          system.run(() => {
-            event.hurtEntity.kill();
-          });
-        });
       `,
     },
     {
@@ -110,6 +116,166 @@ ruleTester.run('require-is-valid-check', rule, {
           if (!player.isValid) return;
           await system.waitTicks(1);
           return player.id + player.typeId;
+        }
+      `,
+    },
+    {
+      name: 'ValidPlayer param rechecked after await then used',
+      code: `
+        import { system, type ValidPlayer } from '@minecraft/server';
+        async function f(player: ValidPlayer) {
+          await system.waitTicks(1);
+          if (!player.isValid) return;
+          player.kill();
+        }
+      `,
+    },
+    {
+      name: 'branded getAllPlayers entity revalidated after yield then used',
+      code: `
+        import { world } from '@minecraft/server';
+        function* clearLag() {
+          for (const entity of world.getAllPlayers()) {
+            yield;
+            if (!entity.isValid) continue;
+            entity.kill();
+          }
+        }
+      `,
+    },
+    {
+      name: 'positive if guard covers unbraced consequent',
+      code: `
+        import { Player } from '@minecraft/server';
+        function f(player: Player) {
+          if (player.isValid) player.kill();
+        }
+      `,
+    },
+    {
+      name: 'positive if guard covers braced consequent',
+      code: `
+        import { Player } from '@minecraft/server';
+        function f(player: Player) {
+          if (player.isValid) {
+            player.kill();
+          }
+        }
+      `,
+    },
+    {
+      name: 'logical and short-circuit guards the right operand',
+      code: `
+        import { Player } from '@minecraft/server';
+        function f(player: Player) {
+          player.isValid && player.kill();
+        }
+      `,
+    },
+    {
+      name: 'optional isValid and short-circuit guards the right operand',
+      code: `
+        import { Player } from '@minecraft/server';
+        function f(player: Player) {
+          player?.isValid && player.kill();
+        }
+      `,
+    },
+    {
+      name: 'ternary consequent is guarded by positive isValid test',
+      code: `
+        import { Player } from '@minecraft/server';
+        function f(player: Player) {
+          return player.isValid ? player.name : 'gone';
+        }
+      `,
+    },
+    {
+      name: 'guard established after await protects later chained operand',
+      code: `
+        import { Player } from '@minecraft/server';
+        async function f(player: Player) {
+          (await Promise.resolve(true)) &&
+            player.isValid &&
+            player.kill();
+        }
+      `,
+    },
+    {
+      name: 'guard established after await in ternary test protects consequent',
+      code: `
+        import { Player } from '@minecraft/server';
+        async function f(player: Player) {
+          return (await Promise.resolve(true)) && player.isValid
+            ? player.kill()
+            : undefined;
+        }
+      `,
+    },
+    {
+      name: 'await in early-exit invalid branch does not taint the valid path',
+      code: `
+        import { Player, system } from '@minecraft/server';
+        async function f(player: Player) {
+          if (!player.isValid) {
+            await system.waitTicks(1);
+            return;
+          }
+          player.kill();
+        }
+      `,
+    },
+    {
+      name: 'await in unrelated early-exit branch preserves prior isValid guard',
+      code: `
+        import { Player, system } from '@minecraft/server';
+        async function f(player: Player) {
+          if (!player.isValid) return;
+          if (player.name === 'skip') {
+            await system.waitTicks(1);
+            return;
+          }
+          player.kill();
+        }
+      `,
+    },
+    {
+      name: 'await in early-return branch does not poison branded member continuation',
+      code: `
+        import { system, type ValidPlayer } from '@minecraft/server';
+        async function f(player: ValidPlayer, skip: boolean) {
+          const viewed = player.getBlockFromViewDirection();
+          if (!viewed) return;
+          if (skip) {
+            if (!viewed.block.isValid) return;
+            await system.waitTicks(1);
+            return;
+          }
+          return viewed.block.location.x;
+        }
+      `,
+    },
+    {
+      name: 'branded member path from getBlockFromViewDirection is trusted sync',
+      code: `
+        import { type ValidPlayer } from '@minecraft/server';
+        function f(player: ValidPlayer) {
+          const viewed = player.getBlockFromViewDirection();
+          if (!viewed) return;
+          return viewed.block.location.x;
+        }
+      `,
+    },
+    {
+      name: 'fresh branded member after await+recheck is trusted',
+      code: `
+        import { system, type ValidPlayer } from '@minecraft/server';
+        async function f(player: ValidPlayer) {
+          await system.waitTicks(1);
+          if (!player.isValid) return;
+          const viewed = player.getBlockFromViewDirection();
+          if (!viewed) return;
+          return viewed.block.location.x;
         }
       `,
     },
@@ -150,6 +316,68 @@ ruleTester.run('require-is-valid-check', rule, {
       errors: [{ messageId: 'missingIsValidCheck' }],
     },
     {
+      name: 'branded system.run capture requires revalidation inside callback',
+      code: `
+        import { world, system } from '@minecraft/server';
+        function f() {
+          const player = world.getAllPlayers()[0];
+          system.run(() => {
+            player.kill();
+          });
+        }
+      `,
+      errors: [{ messageId: 'missingIsValidCheck' }],
+    },
+    {
+      name: 'branded Promise.then capture requires revalidation inside callback',
+      code: `
+        import { world } from '@minecraft/server';
+        function f() {
+          const player = world.getAllPlayers()[0];
+          Promise.resolve().then(() => {
+            player.kill();
+          });
+        }
+      `,
+      errors: [{ messageId: 'missingIsValidCheck' }],
+    },
+    {
+      name: 'nested event then system.run capture requires revalidation',
+      code: `
+        import { world, system } from '@minecraft/server';
+        world.afterEvents.entityHurt.subscribe(event => {
+          system.run(() => {
+            event.hurtEntity.kill();
+          });
+        });
+      `,
+      errors: [{ messageId: 'missingIsValidCheck' }],
+    },
+    {
+      name: 'plain alias is not known valid at declaration',
+      code: `
+        import { Player } from '@minecraft/server';
+        function f(player: Player) {
+          const alias = player;
+          alias.kill();
+        }
+      `,
+      errors: [{ messageId: 'missingIsValidCheck' }],
+    },
+    {
+      name: 'guard before deferred does not carry across the callback boundary',
+      code: `
+        import { Player, system } from '@minecraft/server';
+        function f(player: Player) {
+          if (!player.isValid) return;
+          system.run(() => {
+            player.kill();
+          });
+        }
+      `,
+      errors: [{ messageId: 'missingIsValidCheck' }],
+    },
+    {
       name: 'branded loop variable used after await inside a for-of loop',
       code: `
         import { world, system } from '@minecraft/server';
@@ -182,6 +410,177 @@ ruleTester.run('require-is-valid-check', rule, {
           if (!block.isValid) return;
           await system.waitTicks(1);
           return block.typeId;
+        }
+      `,
+      errors: [{ messageId: 'missingIsValidCheck' }],
+    },
+    {
+      name: 'ValidPlayer param used after await without recheck',
+      code: `
+        import { system, type ValidPlayer } from '@minecraft/server';
+        async function f(player: ValidPlayer) {
+          await system.waitTicks(1);
+          player.kill();
+        }
+      `,
+      errors: [{ messageId: 'missingIsValidCheck' }],
+    },
+    {
+      name: 'branded local used after await without recheck',
+      code: `
+        import { world, system } from '@minecraft/server';
+        async function f() {
+          const player = world.getAllPlayers()[0];
+          await system.waitTicks(1);
+          player.kill();
+        }
+      `,
+      errors: [{ messageId: 'missingIsValidCheck' }],
+    },
+    {
+      name: 'logical and guard does not survive await in chained left operand',
+      code: `
+        import { Player } from '@minecraft/server';
+        async function f(player: Player) {
+          player.isValid &&
+            (await Promise.resolve(true)) &&
+            player.kill();
+        }
+      `,
+      errors: [{ messageId: 'missingIsValidCheck' }],
+    },
+    {
+      name: 'ternary guard does not survive await in its test',
+      code: `
+        import { Player } from '@minecraft/server';
+        async function f(player: Player) {
+          return player.isValid && (await Promise.resolve(true))
+            ? player.kill()
+            : undefined;
+        }
+      `,
+      errors: [{ messageId: 'missingIsValidCheck' }],
+    },
+    {
+      name: 'logical and guard does not survive yield in chained left operand',
+      code: `
+        import { Player } from '@minecraft/server';
+        function* f(player: Player) {
+          player.isValid && (yield true) && player.kill();
+        }
+      `,
+      errors: [{ messageId: 'missingIsValidCheck' }],
+    },
+    {
+      name: 'plain reference requires revalidation after yield',
+      code: `
+        import { Player } from '@minecraft/server';
+        function* f(player: Player) {
+          if (!player.isValid) return;
+          yield;
+          player.kill();
+        }
+      `,
+      errors: [{ messageId: 'missingIsValidCheck' }],
+    },
+    {
+      name: 'branded getAllPlayers entity requires revalidation after yield',
+      code: `
+        import { world } from '@minecraft/server';
+        function* clearLag() {
+          for (const entity of world.getAllPlayers()) {
+            yield;
+            entity.kill();
+          }
+        }
+      `,
+      errors: [{ messageId: 'missingIsValidCheck' }],
+    },
+    {
+      name: 'await before labeled break invalidates continuation after loop',
+      code: `
+        import { Player, system } from '@minecraft/server';
+        async function f(player: Player) {
+          if (!player.isValid) return;
+          outer: for (;;) {
+            await system.waitTicks(1);
+            break outer;
+          }
+          player.kill();
+        }
+      `,
+      errors: [{ messageId: 'missingIsValidCheck' }],
+    },
+    {
+      name: 'await before continue invalidates a later loop iteration',
+      code: `
+        import { Player, system } from '@minecraft/server';
+        async function f(player: Player) {
+          if (!player.isValid) return;
+          for (let i = 0; i < 2; i++) {
+            if (i === 0) {
+              await system.waitTicks(1);
+              continue;
+            }
+            player.kill();
+          }
+        }
+      `,
+      errors: [{ messageId: 'missingIsValidCheck' }],
+    },
+    {
+      name: 'positive if guard does not leak past the consequent',
+      code: `
+        import { Player } from '@minecraft/server';
+        function f(player: Player) {
+          if (player.isValid) player.kill();
+          player.kill();
+        }
+      `,
+      errors: [{ messageId: 'missingIsValidCheck' }],
+    },
+    {
+      name: 'logical and guard does not leak past the expression',
+      code: `
+        import { Player } from '@minecraft/server';
+        function f(player: Player) {
+          player.isValid && player.kill();
+          player.kill();
+        }
+      `,
+      errors: [{ messageId: 'missingIsValidCheck' }],
+    },
+    {
+      name: 'ternary alternate is not covered by positive isValid test',
+      code: `
+        import { Player } from '@minecraft/server';
+        function f(player: Player) {
+          return player.isValid ? 'ok' : player.name;
+        }
+      `,
+      errors: [{ messageId: 'missingIsValidCheck' }],
+    },
+    {
+      name: 'await on continuation path still clears early-return isValid guard',
+      code: `
+        import { Player, system } from '@minecraft/server';
+        async function f(player: Player) {
+          if (!player.isValid) return;
+          else await system.waitTicks(1);
+          player.kill();
+        }
+      `,
+      errors: [{ messageId: 'missingIsValidCheck' }],
+    },
+    {
+      name: 'branded member root obtained before await still needs recheck',
+      code: `
+        import { system, type ValidPlayer } from '@minecraft/server';
+        async function f(player: ValidPlayer) {
+          const viewed = player.getBlockFromViewDirection();
+          await system.waitTicks(1);
+          if (!viewed) return;
+          return viewed.block.location.x;
         }
       `,
       errors: [{ messageId: 'missingIsValidCheck' }],

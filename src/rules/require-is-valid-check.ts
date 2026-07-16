@@ -17,6 +17,7 @@ import {
   isIsValidMember,
   isOnlyThroughSafeCallbacks as isOnlyThroughSafeCallbacksShared,
   isPrevalidatedCallbackNode as isPrevalidatedCallbackNodeShared,
+  isSyncCallbackNode,
   PREVALIDATED_SCOPE_GUARD,
   stripExpressionWrappers,
   stripLeftHandSideWrappers,
@@ -41,6 +42,27 @@ interface ScopeInfo {
   node: TSESTree.Node;
   guards: Map<string, number>;
   isFunctionBoundary: boolean;
+  /**
+   * Roots whose brand/guard was cleared by an await/yield that can reach the
+   * current point. Only present on function-boundary scopes.
+   */
+  invalidatedRoots?: Set<string>;
+  /**
+   * Bindings in this function that carry a Valid* brand (directly or on a
+   * member, e.g. `viewed` from `getBlockFromViewDirection`). Used so await
+   * can invalidate branded member paths that never received a declaration
+   * guard. Only present on function-boundary scopes.
+   */
+  brandedRoots?: Set<string>;
+}
+
+/**
+ * Early-exit `if` guard that should apply after the statement, unless the
+ * continuation path through `awaitSensitiveBranch` itself awaits.
+ */
+interface PendingAfterIf {
+  keys: string[];
+  awaitSensitiveBranch: 'consequent' | 'alternate' | null;
 }
 
 /**
@@ -140,8 +162,20 @@ export const requireIsValidCheck = createRule<RuleOptions, MessageIds>({
     };
 
     const scopeStack: ScopeInfo[] = [];
-    const pendingGuardsAfterIf = new WeakMap<TSESTree.IfStatement, string[]>();
+    const pendingGuardsAfterIf = new WeakMap<
+      TSESTree.IfStatement,
+      PendingAfterIf[]
+    >();
     const savedGuardsBeforeIf = new WeakMap<TSESTree.IfStatement, string[]>();
+    const invalidatedRootsBeforeExitingBranch = new WeakMap<
+      TSESTree.Node,
+      Set<string>
+    >();
+    /** Temporary &&-right / ternary-consequent guards to pop on expression exit. */
+    const expressionGuardStack: {
+      node: TSESTree.Node;
+      keys: string[];
+    }[] = [];
 
     return {
       Program(node) {
@@ -179,6 +213,8 @@ export const requireIsValidCheck = createRule<RuleOptions, MessageIds>({
         popScope(node);
       },
       IfStatement(node) {
+        enterInlineIfBranch(node);
+
         if (node.alternate) {
           const keys = new Set<string>();
           for (const scope of scopeStack) {
@@ -197,8 +233,13 @@ export const requireIsValidCheck = createRule<RuleOptions, MessageIds>({
           branchGuaranteesEarlyExit(node.consequent)
         ) {
           const keys = resolveGuardKeys(negativeTargets);
+          // Continuation is reached only when the test is false — via the
+          // alternate if present, otherwise by skipping the if entirely.
           if (keys.length > 0) {
-            pendingGuardsAfterIf.set(node, keys);
+            appendPendingAfterIf(node, {
+              keys,
+              awaitSensitiveBranch: node.alternate ? 'alternate' : null,
+            });
           }
         }
 
@@ -208,22 +249,96 @@ export const requireIsValidCheck = createRule<RuleOptions, MessageIds>({
           branchGuaranteesEarlyExit(node.alternate)
         ) {
           const keys = resolveGuardKeys(positiveTargets);
+          // Continuation is reached only when the test is true — through the
+          // consequent. Awaits only in the early-exit alternate are irrelevant.
           if (keys.length > 0) {
-            pendingGuardsAfterIf.set(node, [
-              ...(pendingGuardsAfterIf.get(node) ?? []),
-              ...keys,
-            ]);
+            appendPendingAfterIf(node, {
+              keys,
+              awaitSensitiveBranch: 'consequent',
+            });
           }
         }
       },
       'IfStatement:exit'(node) {
-        const pendingKeys = pendingGuardsAfterIf.get(node);
-        if (!pendingKeys?.length) return;
-        if (subtreeContainsAwait(node)) {
+        const pendingEntries = pendingGuardsAfterIf.get(node);
+        if (pendingEntries?.length) {
+          for (const pending of pendingEntries) {
+            const side =
+              pending.awaitSensitiveBranch === 'alternate'
+                ? node.alternate
+                : pending.awaitSensitiveBranch === 'consequent'
+                  ? node.consequent
+                  : null;
+            // Only skip applying the post-if guard when the continuation path
+            // itself can await — not when a mutually exclusive early-exit
+            // branch awaits before returning.
+            if (side && subtreeContainsAwait(side)) continue;
+            addGuardsToCurrentScope(pending.keys);
+          }
           pendingGuardsAfterIf.delete(node);
-          return;
         }
-        addGuardsToCurrentScope(pendingKeys);
+        exitInlineIfBranch(node);
+      },
+      ExpressionStatement(node) {
+        enterInlineIfBranch(node);
+      },
+      'ExpressionStatement:exit'(node) {
+        exitInlineIfBranch(node);
+      },
+      ReturnStatement(node) {
+        enterInlineIfBranch(node);
+      },
+      'ReturnStatement:exit'(node) {
+        exitInlineIfBranch(node);
+      },
+      ThrowStatement(node) {
+        enterInlineIfBranch(node);
+      },
+      'ThrowStatement:exit'(node) {
+        exitInlineIfBranch(node);
+      },
+      'LogicalExpression[operator="&&"] > .left:exit'(
+        node: TSESTree.Expression
+      ) {
+        const parent = node.parent;
+        if (
+          !parent ||
+          parent.type !== AST_NODE_TYPES.LogicalExpression ||
+          parent.operator !== '&&'
+        )
+          return;
+        const keys = resolveGuardKeys(
+          collectPositiveGuardTargetsAfterLastInvalidation(parent.left)
+        );
+        if (!keys.length) return;
+        addGuardsToCurrentScope(keys);
+        expressionGuardStack.push({ node: parent, keys });
+      },
+      'LogicalExpression[operator="&&"]:exit'(
+        node: TSESTree.LogicalExpression
+      ) {
+        popExpressionGuards(node);
+      },
+      'ConditionalExpression > .test:exit'(node: TSESTree.Expression) {
+        const parent = node.parent;
+        if (!parent || parent.type !== AST_NODE_TYPES.ConditionalExpression)
+          return;
+        const keys = resolveGuardKeys(
+          collectPositiveGuardTargetsAfterLastInvalidation(parent.test)
+        );
+        if (!keys.length) return;
+        addGuardsToCurrentScope(keys);
+        expressionGuardStack.push({ node: parent, keys });
+      },
+      'ConditionalExpression > .consequent:exit'(node: TSESTree.Expression) {
+        const parent = node.parent;
+        if (!parent || parent.type !== AST_NODE_TYPES.ConditionalExpression)
+          return;
+        // Positive guards apply only to the consequent, not the alternate.
+        popExpressionGuards(parent);
+      },
+      'ConditionalExpression:exit'(node: TSESTree.ConditionalExpression) {
+        popExpressionGuards(node);
       },
       CallExpression(node) {
         const guardedArgIdx = getValidTypeGuardArgIndex(node);
@@ -246,11 +361,11 @@ export const requireIsValidCheck = createRule<RuleOptions, MessageIds>({
           inspectReferenceUsage(argument);
         }
       },
-      'AwaitExpression:exit'() {
-        invalidateAllGuards();
+      'AwaitExpression:exit'(node) {
+        invalidateAllGuards(node);
       },
-      'YieldExpression:exit'() {
-        invalidateAllGuards();
+      'YieldExpression:exit'(node) {
+        invalidateAllGuards(node);
       },
       AssignmentExpression(node) {
         const key = getExpressionKey(
@@ -260,10 +375,13 @@ export const requireIsValidCheck = createRule<RuleOptions, MessageIds>({
 
         clearGuardForKey(key);
 
-        const typeName = getTrackedTypeName(
-          node.left as TSESTree.LeftHandSideExpression
-        );
-        if (typeName) {
+        // Only branded/prevalidated values are known-valid at assignment.
+        // Plain tracked aliases must still be checked before use.
+        const left = node.left as TSESTree.LeftHandSideExpression;
+        if (isPrevalidatedReference(left) || hasPrevalidatedMembersOn(left)) {
+          registerBrandedRoot(getRootKey(key));
+        }
+        if (isPrevalidatedReference(left)) {
           addGuardsToCurrentScope([key]);
         }
       },
@@ -271,10 +389,11 @@ export const requireIsValidCheck = createRule<RuleOptions, MessageIds>({
         if (!node.init) return;
 
         if (node.id.type === AST_NODE_TYPES.Identifier) {
-          const typeName = getTrackedTypeName(
-            node.id as TSESTree.LeftHandSideExpression
-          );
-          if (typeName) {
+          const id = node.id as TSESTree.LeftHandSideExpression;
+          if (isPrevalidatedReference(id) || hasPrevalidatedMembers(node.id)) {
+            registerBrandedRoot(node.id.name);
+          }
+          if (isPrevalidatedReference(id)) {
             addGuardsToCurrentScope([node.id.name]);
           }
           return;
@@ -284,7 +403,7 @@ export const requireIsValidCheck = createRule<RuleOptions, MessageIds>({
           node.id.type === AST_NODE_TYPES.ObjectPattern ||
           node.id.type === AST_NODE_TYPES.ArrayPattern
         ) {
-          guardTrackedBindingPattern(node.id);
+          guardPrevalidatedBindingPattern(node.id);
         }
       },
       MemberExpression(node) {
@@ -297,27 +416,306 @@ export const requireIsValidCheck = createRule<RuleOptions, MessageIds>({
         handleTrackedMemberUsage(node.expression);
       },
       ForOfStatement(node) {
-        if (node.await) invalidateAllGuards();
+        enterInlineIfBranch(node);
+        if (node.await) invalidateAllGuards(node);
         if (!node.await && !subtreeContainsAwait(node.body))
           guardLoopVariable(node.left);
       },
+      'ForOfStatement:exit'(node) {
+        exitInlineIfBranch(node);
+      },
       ForInStatement(node) {
+        enterInlineIfBranch(node);
         guardLoopVariable(node.left);
+      },
+      'ForInStatement:exit'(node) {
+        exitInlineIfBranch(node);
+      },
+      ForStatement(node) {
+        enterInlineIfBranch(node);
+      },
+      'ForStatement:exit'(node) {
+        exitInlineIfBranch(node);
+      },
+      WhileStatement(node) {
+        enterInlineIfBranch(node);
+      },
+      'WhileStatement:exit'(node) {
+        exitInlineIfBranch(node);
+      },
+      DoWhileStatement(node) {
+        enterInlineIfBranch(node);
+      },
+      'DoWhileStatement:exit'(node) {
+        exitInlineIfBranch(node);
       },
     };
 
     function pushScope(node: TSESTree.Node, isFunctionBoundary: boolean) {
-      scopeStack.push({ node, guards: new Map(), isFunctionBoundary });
+      scopeStack.push({
+        node,
+        guards: new Map(),
+        isFunctionBoundary,
+        invalidatedRoots: isFunctionBoundary ? new Set() : undefined,
+        brandedRoots: isFunctionBoundary ? new Set() : undefined,
+      });
     }
 
     function popScope(node: TSESTree.Node) {
+      const previousInvalidatedRoots =
+        invalidatedRootsBeforeExitingBranch.get(node);
+      if (previousInvalidatedRoots) {
+        const invalidatedRoots = getCurrentInvalidatedRoots();
+        invalidatedRoots?.clear();
+        for (const root of previousInvalidatedRoots)
+          invalidatedRoots?.add(root);
+        invalidatedRootsBeforeExitingBranch.delete(node);
+      }
+
       const scope = scopeStack[scopeStack.length - 1];
       if (scope?.node === node) {
         scopeStack.pop();
       }
     }
 
+    /**
+     * Appends a post-if pending guard entry for later application on exit.
+     *
+     * @param node The if statement that owns the pending guards.
+     * @param entry The keys and which branch can await on the continuation.
+     */
+    function appendPendingAfterIf(
+      node: TSESTree.IfStatement,
+      entry: PendingAfterIf
+    ): void {
+      const existing = pendingGuardsAfterIf.get(node);
+      if (existing) existing.push(entry);
+      else pendingGuardsAfterIf.set(node, [entry]);
+    }
+
+    /**
+     * Returns the invalidated-root set for the innermost function scope.
+     *
+     * @returns the set, or null when not inside a function scope.
+     */
+    function getCurrentInvalidatedRoots(): Set<string> | null {
+      for (let index = scopeStack.length - 1; index >= 0; index--) {
+        const roots = scopeStack[index].invalidatedRoots;
+        if (roots) return roots;
+      }
+      return null;
+    }
+
+    /**
+     * Returns the branded-root set for the innermost function scope.
+     *
+     * @returns the set, or null when not inside a function scope.
+     */
+    function getCurrentBrandedRoots(): Set<string> | null {
+      for (let index = scopeStack.length - 1; index >= 0; index--) {
+        const roots = scopeStack[index].brandedRoots;
+        if (roots) return roots;
+      }
+      return null;
+    }
+
+    /**
+     * Records a binding that carries Valid* brand information so await/yield
+     * can invalidate branded member paths rooted at it.
+     *
+     * @param name The binding name to track.
+     */
+    function registerBrandedRoot(name: string): void {
+      getCurrentBrandedRoots()?.add(name);
+      unmarkInvalidated(name);
+    }
+
+    /**
+     * Extracts the root binding name from a guard key (`viewed.block` →
+     * `viewed`, `this.x` → `this`).
+     *
+     * @param key The expression guard key.
+     * @returns the root binding name.
+     */
+    function getRootKey(key: string): string {
+      if (key.startsWith('this.') || key === 'this') return 'this';
+      if (key.startsWith('super.') || key === 'super') return 'super';
+      const dot = key.indexOf('.');
+      const bracket = key.indexOf('[');
+      let end = key.length;
+      if (dot >= 0) end = Math.min(end, dot);
+      if (bracket >= 0) end = Math.min(end, bracket);
+      return key.slice(0, end);
+    }
+
+    /**
+     * Marks a guard key's root as invalidated by await/yield.
+     *
+     * @param key The guard key that was cleared.
+     */
+    function markInvalidated(key: string): void {
+      getCurrentInvalidatedRoots()?.add(getRootKey(key));
+    }
+
+    /**
+     * Clears the invalidated mark for a root after a fresh guard/recheck.
+     *
+     * @param key The guard key that was re-established.
+     */
+    function unmarkInvalidated(key: string): void {
+      getCurrentInvalidatedRoots()?.delete(getRootKey(key));
+    }
+
+    /**
+     * Whether the root binding of `expression` was cleared by an await/yield
+     * that can still reach the current point.
+     *
+     * @param expression The reference being used.
+     * @returns true if the root is in the invalidated set.
+     */
+    function isRootInvalidated(
+      expression: TSESTree.LeftHandSideExpression
+    ): boolean {
+      const roots = getCurrentInvalidatedRoots();
+      if (!roots?.size) return false;
+      const rootName = getRootBindingName(expression);
+      if (!rootName) return false;
+      return roots.has(rootName);
+    }
+
+    /**
+     * Whether a branded reference still needs an isValid recheck despite its
+     * type brand (await-invalidated root, deferred capture, or for-of+await).
+     *
+     * @param expression The branded reference being used.
+     * @returns true if the brand alone is not enough.
+     */
+    function brandRequiresRevalidation(
+      expression: TSESTree.LeftHandSideExpression
+    ): boolean {
+      if (isRootInvalidated(expression)) return true;
+
+      const rootId = getRootIdentifier(expression);
+      if (!rootId) return false;
+
+      if (isForOfVariableInLoopWithAwaitShared(rootId, sourceCode)) return true;
+
+      return (
+        isFromOuterFunctionScope(rootId) && !isOnlyThroughSafeCallbacks(rootId)
+      );
+    }
+
+    /**
+     * Root binding name for a left-hand-side expression (`player`, `this`, …).
+     *
+     * @param expression The expression to inspect.
+     * @returns the root name, or null when the chain does not start at one.
+     */
+    function getRootBindingName(
+      expression: TSESTree.LeftHandSideExpression
+    ): string | null {
+      const node = stripLeftHandSideWrappers(expression);
+      if (node.type === AST_NODE_TYPES.Identifier) return node.name;
+      if (node.type === AST_NODE_TYPES.ThisExpression) return 'this';
+      if (node.type === AST_NODE_TYPES.Super) return 'super';
+      if (node.type === AST_NODE_TYPES.MemberExpression) {
+        return getRootBindingName(
+          node.object as TSESTree.LeftHandSideExpression
+        );
+      }
+      return null;
+    }
+
+    /**
+     * If `node` sits inside an `if` branch that always returns or throws before
+     * rejoining, returns that branch statement. Awaits there must not taint
+     * guards on the mutually exclusive continuation path. `break`/`continue`
+     * are excluded because execution can rejoin later in the same function.
+     *
+     * @param node The await/yield (or ancestor) to inspect.
+     * @returns the always-exiting branch, or null.
+     */
+    function findAlwaysExitingIfBranch(
+      node: TSESTree.Node
+    ): TSESTree.Statement | null {
+      let current: TSESTree.Node | undefined = node.parent ?? undefined;
+      while (current) {
+        if (
+          current.type === AST_NODE_TYPES.ArrowFunctionExpression ||
+          current.type === AST_NODE_TYPES.FunctionExpression ||
+          current.type === AST_NODE_TYPES.FunctionDeclaration
+        ) {
+          return null;
+        }
+
+        const parent: TSESTree.Node | undefined = current.parent ?? undefined;
+        if (parent?.type === AST_NODE_TYPES.IfStatement) {
+          if (
+            parent.consequent === current &&
+            branchGuaranteesFunctionExit(parent.consequent)
+          ) {
+            return parent.consequent;
+          }
+          if (
+            parent.alternate === current &&
+            branchGuaranteesFunctionExit(parent.alternate)
+          ) {
+            return parent.alternate;
+          }
+        }
+        current = parent;
+      }
+      return null;
+    }
+
+    /**
+     * Whether `node` is a non-block consequent/alternate of an `if`.
+     * Block branches are owned by the {@link BlockStatement} visitor.
+     *
+     * @param node The statement to inspect.
+     * @returns true if the statement is an inline if-branch.
+     */
+    function isInlineIfBranch(node: TSESTree.Node): boolean {
+      const parent = node.parent;
+      if (!parent || parent.type !== AST_NODE_TYPES.IfStatement) return false;
+      if (node.type === AST_NODE_TYPES.BlockStatement) return false;
+      return parent.consequent === node || parent.alternate === node;
+    }
+
+    /**
+     * Pushes a temporary scope and applies positive/negative guards for an
+     * unbraced `if` branch so uses inside that statement are covered without
+     * leaking guards afterward.
+     *
+     * @param node The inline if-branch statement.
+     */
+    function enterInlineIfBranch(node: TSESTree.Node): void {
+      if (!isInlineIfBranch(node)) return;
+      pushScope(node, false);
+      addBranchGuardsForIfChild(node);
+    }
+
+    /**
+     * Pops the temporary scope created by {@link enterInlineIfBranch}.
+     *
+     * @param node The inline if-branch statement.
+     */
+    function exitInlineIfBranch(node: TSESTree.Node): void {
+      if (!isInlineIfBranch(node)) return;
+      popScope(node);
+    }
+
     function addBranchGuards(node: TSESTree.BlockStatement) {
+      addBranchGuardsForIfChild(node);
+    }
+
+    /**
+     * Applies if-test guards to the current scope when `node` is the
+     * consequent or alternate of an `IfStatement`.
+     *
+     * @param node The if-branch statement (block or inline).
+     */
+    function addBranchGuardsForIfChild(node: TSESTree.Node): void {
       const parent = node.parent;
       if (!parent || parent.type !== AST_NODE_TYPES.IfStatement) return;
 
@@ -338,6 +736,18 @@ export const requireIsValidCheck = createRule<RuleOptions, MessageIds>({
           resolveGuardKeys(collectNegativeGuardTargets(parent.test))
         );
       }
+    }
+
+    /**
+     * Removes temporary expression-level guards pushed for `&&` / ternary.
+     *
+     * @param node The logical or conditional expression that owned the guards.
+     */
+    function popExpressionGuards(node: TSESTree.Node): void {
+      const top = expressionGuardStack[expressionGuardStack.length - 1];
+      if (!top || top.node !== node) return;
+      expressionGuardStack.pop();
+      removeGuardsFromCurrentScope(top.keys);
     }
 
     function guardFunctionParameters(
@@ -371,6 +781,7 @@ export const requireIsValidCheck = createRule<RuleOptions, MessageIds>({
           !hasPrevalidatedMembers(pattern)
         )
           return;
+        registerBrandedRoot(pattern.name);
         addGuardsToCurrentScope([pattern.name]);
         return;
       }
@@ -389,6 +800,13 @@ export const requireIsValidCheck = createRule<RuleOptions, MessageIds>({
         pattern.type === AST_NODE_TYPES.ObjectPattern ||
         pattern.type === AST_NODE_TYPES.ArrayPattern
       ) {
+        // Prevalidated event callbacks may destructure `{ player }` before the
+        // binding's inferred type is branded; still treat those locals as
+        // known-valid for this sync stretch.
+        if (fromPrevalidatedCallback) {
+          guardBindingPattern(pattern, () => true);
+          return;
+        }
         guardPrevalidatedBindingPattern(pattern);
       }
     }
@@ -397,16 +815,13 @@ export const requireIsValidCheck = createRule<RuleOptions, MessageIds>({
       guardBindingPattern(pattern, node => isPrevalidatedReference(node));
     }
 
-    function guardTrackedBindingPattern(pattern: TSESTree.Node): void {
-      guardBindingPattern(pattern, node => !!getTrackedTypeName(node));
-    }
-
     function guardBindingPattern(
       pattern: TSESTree.Node,
       shouldGuard: (node: TSESTree.LeftHandSideExpression) => boolean
     ): void {
       if (pattern.type === AST_NODE_TYPES.Identifier) {
         if (!shouldGuard(pattern as TSESTree.LeftHandSideExpression)) return;
+        registerBrandedRoot(pattern.name);
         addGuardsToCurrentScope([pattern.name]);
         return;
       }
@@ -462,7 +877,19 @@ export const requireIsValidCheck = createRule<RuleOptions, MessageIds>({
     }
 
     function hasPrevalidatedMembers(node: TSESTree.Identifier): boolean {
-      const type = getTypeOfNode(node as TSESTree.LeftHandSideExpression);
+      return hasPrevalidatedMembersOn(node as TSESTree.LeftHandSideExpression);
+    }
+
+    /**
+     * Whether a left-hand-side expression's type has any Valid*-branded member.
+     *
+     * @param node The expression to inspect.
+     * @returns true if a member property is a prevalidated reference.
+     */
+    function hasPrevalidatedMembersOn(
+      node: TSESTree.LeftHandSideExpression
+    ): boolean {
+      const type = getTypeOfNode(node);
       if (!type) return false;
       const tsNode = services.esTreeNodeToTSNodeMap.get(node as never) as
         | ts.Node
@@ -519,25 +946,23 @@ export const requireIsValidCheck = createRule<RuleOptions, MessageIds>({
       if (left.type === AST_NODE_TYPES.VariableDeclaration) {
         for (const declaration of left.declarations) {
           if (declaration.id.type !== AST_NODE_TYPES.Identifier) continue;
-
-          const typeName = getTrackedTypeName(
-            declaration.id as TSESTree.LeftHandSideExpression
-          );
-          if (typeName) {
-            addGuardsToCurrentScope([declaration.id.name]);
-          }
+          if (
+            !isPrevalidatedReference(
+              declaration.id as TSESTree.LeftHandSideExpression
+            )
+          )
+            continue;
+          registerBrandedRoot(declaration.id.name);
+          addGuardsToCurrentScope([declaration.id.name]);
         }
         return;
       }
 
       if (left.type !== AST_NODE_TYPES.Identifier) return;
-
-      const typeName = getTrackedTypeName(
-        left as TSESTree.LeftHandSideExpression
-      );
-      if (typeName) {
-        addGuardsToCurrentScope([left.name]);
-      }
+      if (!isPrevalidatedReference(left as TSESTree.LeftHandSideExpression))
+        return;
+      registerBrandedRoot(left.name);
+      addGuardsToCurrentScope([left.name]);
     }
 
     function addGuardsToCurrentScope(keys: string[]) {
@@ -545,17 +970,27 @@ export const requireIsValidCheck = createRule<RuleOptions, MessageIds>({
       if (!scope) return;
 
       for (const key of keys) {
+        unmarkInvalidated(key);
         const count = scope.guards.get(key) ?? 0;
         scope.guards.set(key, count + 1);
       }
     }
 
-    function isExpressionGuarded(key: string): boolean {
-      for (let index = scopeStack.length - 1; index >= 0; index--) {
-        const count = scopeStack[index].guards.get(key);
-        if (count && count > 0) return true;
+    /**
+     * Decrements guard counts for `keys` on the current scope (used when an
+     * expression-level guard ends).
+     *
+     * @param keys The expression guard keys to remove.
+     */
+    function removeGuardsFromCurrentScope(keys: string[]) {
+      const scope = scopeStack[scopeStack.length - 1];
+      if (!scope) return;
+
+      for (const key of keys) {
+        const count = scope.guards.get(key) ?? 0;
+        if (count <= 1) scope.guards.delete(key);
+        else scope.guards.set(key, count - 1);
       }
-      return false;
     }
 
     function clearGuardForKey(key: string) {
@@ -564,11 +999,101 @@ export const requireIsValidCheck = createRule<RuleOptions, MessageIds>({
       }
     }
 
-    function invalidateAllGuards() {
-      for (let index = scopeStack.length - 1; index >= 0; index--) {
-        scopeStack[index].guards.clear();
-        if (scopeStack[index].isFunctionBoundary) break;
+    /**
+     * Clears live guards after an await/yield. When the await sits in an
+     * always-exiting `if` branch, only that branch's scopes are cleared so the
+     * mutually exclusive continuation keeps its guards.
+     *
+     * @param atNode The await/yield (or for-await) that triggered invalidation.
+     */
+    function invalidateAllGuards(atNode: TSESTree.Node) {
+      const exitingBranch = findAlwaysExitingIfBranch(atNode);
+
+      if (exitingBranch) {
+        const invalidatedRoots = getCurrentInvalidatedRoots();
+        if (!invalidatedRootsBeforeExitingBranch.has(exitingBranch)) {
+          invalidatedRootsBeforeExitingBranch.set(
+            exitingBranch,
+            new Set(invalidatedRoots ?? [])
+          );
+        }
+
+        let clearScope = true;
+        for (let index = scopeStack.length - 1; index >= 0; index--) {
+          const scope = scopeStack[index];
+          for (const key of scope.guards.keys()) markInvalidated(key);
+          if (clearScope) scope.guards.clear();
+          if (scope.node === exitingBranch) clearScope = false;
+
+          if (scope.isFunctionBoundary) {
+            if (scope.brandedRoots) {
+              for (const root of scope.brandedRoots) markInvalidated(root);
+            }
+            break;
+          }
+        }
+        expressionGuardStack.length = 0;
+        return;
       }
+
+      for (let index = scopeStack.length - 1; index >= 0; index--) {
+        const scope = scopeStack[index];
+        for (const key of scope.guards.keys()) markInvalidated(key);
+        scope.guards.clear();
+
+        if (scope.isFunctionBoundary) {
+          // Full sync stretch ended: every branded binding in this function
+          // (including member-path roots like `viewed`) is stale until recheck
+          // or a fresh post-await declaration.
+          if (scope.brandedRoots) {
+            for (const root of scope.brandedRoots) markInvalidated(root);
+          }
+          break;
+        }
+      }
+      // Expression-level guards are cleared with their owning scopes; drop
+      // stack entries so later :exit handlers do not double-remove.
+      expressionGuardStack.length = 0;
+    }
+
+    /**
+     * Whether `key` is guarded in the current scope stack without crossing a
+     * deferred (non-sync) function boundary. Sync callbacks are transparent.
+     *
+     * @param key The expression guard key to look up.
+     * @returns true if a live guard is visible across sync-only boundaries.
+     */
+    function isGuardedAcrossSyncBoundaries(key: string): boolean {
+      for (let index = scopeStack.length - 1; index >= 0; index--) {
+        const scope = scopeStack[index];
+        const count = scope.guards.get(key);
+        if (count && count > 0) return true;
+        if (!scope.isFunctionBoundary) continue;
+        if (isSyncCallbackNode(scope.node)) continue;
+        break;
+      }
+      return false;
+    }
+
+    /**
+     * Like {@link isGuardedAcrossSyncBoundaries}, but for a member expression's
+     * base object chain (e.g. guarding `event` covers `event.hurtEntity`).
+     *
+     * @param expression The member expression whose bases are checked.
+     * @returns true if a base object is guarded across sync-only boundaries.
+     */
+    function isBaseObjectGuardedAcrossSyncBoundaries(
+      expression: TSESTree.LeftHandSideExpression
+    ): boolean {
+      const node = stripLeftHandSideWrappers(expression);
+      if (node.type !== AST_NODE_TYPES.MemberExpression) return false;
+
+      const baseObject = node.object as TSESTree.LeftHandSideExpression;
+      const baseKey = getExpressionKey(baseObject);
+      if (!baseKey) return false;
+      if (isGuardedAcrossSyncBoundaries(baseKey)) return true;
+
+      return isBaseObjectGuardedAcrossSyncBoundaries(baseObject);
     }
 
     function resolveGuardKeys(
@@ -634,40 +1159,43 @@ export const requireIsValidCheck = createRule<RuleOptions, MessageIds>({
       const typeName = getTrackedTypeName(expression);
       if (!typeName) return;
 
-      if (isPrevalidatedReference(expression)) {
-        const rootId = getRootIdentifier(expression);
-        if (!rootId) return;
+      const key = getExpressionKey(expression);
+      const rootInvalidated = isRootInvalidated(expression);
 
-        const fromOuter = isFromOuterFunctionScope(rootId);
-        const forOfAwait = isForOfVariableInLoopWithAwait(rootId);
-        if (!fromOuter && !forOfAwait) return;
-        if (fromOuter && isOnlyThroughSafeCallbacks(rootId)) {
-          if (isGuardedInCurrentFunctionScope(PREVALIDATED_SCOPE_GUARD)) return;
-          const outerKey = getExpressionKey(expression);
-          if (outerKey && isExpressionGuarded(outerKey)) return;
-          if (isBaseObjectGuarded(expression)) return;
-        }
-
-        const key = getExpressionKey(expression);
-        if (key && isGuardedInCurrentFunctionScope(key)) return;
-        if (isBaseObjectGuardedInCurrentFunctionScope(expression)) return;
-
-        context.report({
-          node: reportNode,
-          messageId: 'missingIsValidCheck',
-          data: {
-            name: sourceCode.getText(expression),
-            typeName,
-          },
-        });
+      // Outer guards do not cross deferred callbacks; sync nesting still sees
+      // a revalidation (or initial brand guard) from the enclosing scope.
+      if (!rootInvalidated && key && isGuardedAcrossSyncBoundaries(key)) return;
+      if (
+        !rootInvalidated &&
+        isBaseObjectGuardedAcrossSyncBoundaries(expression)
+      )
         return;
+
+      // Sync callbacks inside pre-validated event handlers may rely on the
+      // callback-scope brand when the capture itself is not re-keyed.
+      if (isGuardedAcrossSyncBoundaries(PREVALIDATED_SCOPE_GUARD)) {
+        const rootId = getRootIdentifier(expression);
+        if (
+          rootId &&
+          isFromOuterFunctionScope(rootId) &&
+          isOnlyThroughSafeCallbacks(rootId)
+        )
+          return;
       }
 
-      const key = getExpressionKey(expression);
-      if (!key) return;
+      // Branded values are trusted in the current sync stretch:
+      // - ephemeral call chains (`world.getAllPlayers()[0].kill()`) have no key
+      // - member paths (`viewed.block`) never get a declaration guard, but the
+      //   Valid* brand still means "known valid until await/yield"
+      // Bound Valid* params/locals also start with a guard; await/yield clears
+      // it and marks the root invalidated so a later use reports until recheck.
+      // Deferred captures and for-of variables in awaiting loops still report.
+      if (isPrevalidatedReference(expression)) {
+        if (!key) return;
+        if (!brandRequiresRevalidation(expression)) return;
+      }
 
-      if (isExpressionGuarded(key)) return;
-      if (isBaseObjectGuarded(expression)) return;
+      if (!key) return;
 
       context.report({
         node: reportNode,
@@ -743,49 +1271,6 @@ export const requireIsValidCheck = createRule<RuleOptions, MessageIds>({
         collectSafeProperties(baseType, collected, seen);
     }
 
-    function isBaseObjectGuarded(
-      expression: TSESTree.LeftHandSideExpression
-    ): boolean {
-      const node = stripLeftHandSideWrappers(expression);
-      if (node.type !== AST_NODE_TYPES.MemberExpression) return false;
-
-      const baseObject = node.object as TSESTree.LeftHandSideExpression;
-      const baseKey = getExpressionKey(baseObject);
-      if (!baseKey) return false;
-      if (isExpressionGuarded(baseKey)) return true;
-
-      return isBaseObjectGuarded(baseObject);
-    }
-
-    function isGuardedInCurrentFunctionScope(key: string): boolean {
-      for (let index = scopeStack.length - 1; index >= 0; index--) {
-        const count = scopeStack[index].guards.get(key);
-        if (count && count > 0) return true;
-        if (scopeStack[index].isFunctionBoundary) break;
-      }
-      return false;
-    }
-
-    function isBaseObjectGuardedInCurrentFunctionScope(
-      expression: TSESTree.LeftHandSideExpression
-    ): boolean {
-      const node = stripLeftHandSideWrappers(expression);
-      if (node.type !== AST_NODE_TYPES.MemberExpression) return false;
-
-      const baseObject = node.object as TSESTree.LeftHandSideExpression;
-      const baseKey = getExpressionKey(baseObject);
-      if (!baseKey) return false;
-      if (isGuardedInCurrentFunctionScope(baseKey)) return true;
-
-      return isBaseObjectGuardedInCurrentFunctionScope(baseObject);
-    }
-
-    function isForOfVariableInLoopWithAwait(
-      identifier: TSESTree.Identifier
-    ): boolean {
-      return isForOfVariableInLoopWithAwaitShared(identifier, sourceCode);
-    }
-
     function isFromOuterFunctionScope(
       identifier: TSESTree.Identifier
     ): boolean {
@@ -795,12 +1280,7 @@ export const requireIsValidCheck = createRule<RuleOptions, MessageIds>({
     function isOnlyThroughSafeCallbacks(
       identifier: TSESTree.Identifier
     ): boolean {
-      return isOnlyThroughSafeCallbacksShared(
-        identifier,
-        sourceCode,
-        services,
-        checker
-      );
+      return isOnlyThroughSafeCallbacksShared(identifier, sourceCode);
     }
 
     function branchGuaranteesEarlyExit(
@@ -825,6 +1305,33 @@ export const requireIsValidCheck = createRule<RuleOptions, MessageIds>({
       return false;
     }
 
+    /**
+     * Whether a branch exits the current function rather than only its loop.
+     *
+     * @param statement The branch statement to inspect.
+     * @returns true when the branch always returns or throws.
+     */
+    function branchGuaranteesFunctionExit(
+      statement: TSESTree.Statement | null | undefined
+    ): boolean {
+      if (!statement) return false;
+
+      if (
+        statement.type === AST_NODE_TYPES.ReturnStatement ||
+        statement.type === AST_NODE_TYPES.ThrowStatement
+      ) {
+        return true;
+      }
+
+      if (statement.type === AST_NODE_TYPES.BlockStatement) {
+        return branchGuaranteesFunctionExit(
+          statement.body[statement.body.length - 1]
+        );
+      }
+
+      return false;
+    }
+
     function collectPositiveGuardTargets(
       expression: TSESTree.Expression
     ): TSESTree.LeftHandSideExpression[] {
@@ -836,6 +1343,9 @@ export const requireIsValidCheck = createRule<RuleOptions, MessageIds>({
       ) {
         return [node.object as TSESTree.LeftHandSideExpression];
       }
+
+      const typeGuardTarget = getValidTypeGuardTarget(node);
+      if (typeGuardTarget) return [typeGuardTarget];
 
       if (
         node.type === AST_NODE_TYPES.LogicalExpression &&
@@ -871,6 +1381,37 @@ export const requireIsValidCheck = createRule<RuleOptions, MessageIds>({
       }
 
       return [];
+    }
+
+    /**
+     * Collects positive guards established after the last await/yield in an
+     * `&&` chain. Guards established before that boundary cannot protect later
+     * operands, while a guard evaluated after it remains valid.
+     *
+     * @param expression The condition or left operand to inspect.
+     * @returns guard targets still valid at the expression's end.
+     */
+    function collectPositiveGuardTargetsAfterLastInvalidation(
+      expression: TSESTree.Expression
+    ): TSESTree.LeftHandSideExpression[] {
+      const node = stripExpressionWrappers(expression);
+      if (
+        node.type !== AST_NODE_TYPES.LogicalExpression ||
+        node.operator !== '&&'
+      ) {
+        return subtreeContainsAwait(node)
+          ? []
+          : collectPositiveGuardTargets(node);
+      }
+
+      if (subtreeContainsAwait(node.right)) {
+        return collectPositiveGuardTargetsAfterLastInvalidation(node.right);
+      }
+
+      const leftTargets = subtreeContainsAwait(node.left)
+        ? collectPositiveGuardTargetsAfterLastInvalidation(node.left)
+        : collectPositiveGuardTargets(node.left);
+      return [...leftTargets, ...collectPositiveGuardTargets(node.right)];
     }
 
     function collectNegativeGuardTargets(
