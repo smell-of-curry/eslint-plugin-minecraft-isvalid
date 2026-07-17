@@ -1,6 +1,6 @@
 {
   "name": "eslint-plugin-minecraft-isvalid",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Type-aware ESLint rules that enforce isValid() checks on @minecraft/server references after invalidation points.",
   "keywords": [
     "eslint",
@@ -38,7 +38,8 @@
       "default": "./dist/index.js"
     },
     "./valid-types": {
-      "types": "./valid-types.d.ts"
+      "types": "./valid-types.d.ts",
+      "default": "./valid-types.d.ts"
     },
     "./package.json": "./package.json"
   },
@@ -46,6 +47,7 @@
     "dist",
     "valid-types.d.ts",
     "docs",
+    "CHANGELOG.md",
     "README.md",
     "LICENSE"
   ],

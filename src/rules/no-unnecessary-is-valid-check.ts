@@ -7,13 +7,14 @@ import type * as ts from 'typescript';
 
 import {
   createRule,
+  getBindingDeclaredType,
   getRootIdentifier,
   getTypeOfNode as getTypeOfNodeShared,
   isForOfVariableInLoopWithAwait as isForOfVariableInLoopWithAwaitShared,
   isFromOuterFunctionScope as isFromOuterFunctionScopeShared,
   isIsValidMember,
   isOnlyThroughSyncCallbacks as isOnlyThroughSyncCallbacksShared,
-  VALID_REFERENCE_BRAND,
+  typeHasPrevalidatedBrand,
 } from '../utils';
 
 type RuleOptions = [];
@@ -67,6 +68,10 @@ export const noUnnecessaryIsValidCheck = createRule<RuleOptions, MessageIds>({
       },
       YieldExpression(node) {
         markInvalidation(node);
+      },
+      // try body may invalidate handles before catch runs (remove, disconnect, …).
+      CatchClause() {
+        invalidationSeen = true;
       },
       ForOfStatement(node: TSESTree.ForOfStatement) {
         if (node.await) markInvalidation(node);
@@ -172,9 +177,7 @@ export const noUnnecessaryIsValidCheck = createRule<RuleOptions, MessageIds>({
       expression: TSESTree.LeftHandSideExpression,
       reportNode: TSESTree.Node
     ) {
-      const type = getTypeOfNode(expression);
-      if (!type) return;
-      if (!isPrevalidatedType(type)) return;
+      if (!isPrevalidatedReference(expression)) return;
       if (invalidationSeen) return;
 
       const rootId = getRootIdentifier(expression);
@@ -192,6 +195,29 @@ export const noUnnecessaryIsValidCheck = createRule<RuleOptions, MessageIds>({
           name: sourceCode.getText(expression),
         },
       });
+    }
+
+    /**
+     * Whether a reference is known-valid: use-site type has the Valid* brand,
+     * or (when control-flow narrowing dropped it) the binding's declared type
+     * still carries the brand.
+     *
+     * @param expression The reference to inspect.
+     * @returns true if the reference is already known to be valid.
+     */
+    function isPrevalidatedReference(
+      expression: TSESTree.LeftHandSideExpression
+    ): boolean {
+      const type = getTypeOfNode(expression);
+      if (type && typeHasPrevalidatedBrand(type)) return true;
+
+      const declared = getBindingDeclaredType(
+        expression,
+        services,
+        checker,
+        sourceCode
+      );
+      return declared !== null && typeHasPrevalidatedBrand(declared);
     }
 
     function getEffectiveOuterIdentifier(
@@ -230,21 +256,6 @@ export const noUnnecessaryIsValidCheck = createRule<RuleOptions, MessageIds>({
       }
 
       return null;
-    }
-
-    function isPrevalidatedType(type: ts.Type): boolean {
-      if (
-        type
-          .getProperties()
-          .some(symbol => symbol.getName() === VALID_REFERENCE_BRAND)
-      ) {
-        return true;
-      }
-
-      if (!('types' in type) || !Array.isArray(type.types)) return false;
-      return (type.types as ts.Type[]).some(subType =>
-        isPrevalidatedType(subType)
-      );
     }
 
     function getTypeOfNode(

@@ -16,6 +16,65 @@ ruleTester.run('require-is-valid-check', rule, {
       `,
     },
     {
+      name: 'inventory container from getComponent is branded ValidContainer',
+      code: `
+        import { world } from '@minecraft/server';
+        function f() {
+          const player = world.getAllPlayers()[0];
+          const inventory = player.getComponent('inventory');
+          if (!inventory) return;
+          return inventory.container.size;
+        }
+      `,
+    },
+    {
+      name: 'inventory container alias from getComponent is branded ValidContainer',
+      code: `
+        import { world } from '@minecraft/server';
+        function f() {
+          const player = world.getAllPlayers()[0];
+          const inventory = player.getComponent('inventory');
+          if (!inventory) return;
+          const container = inventory.container;
+          return container.size;
+        }
+      `,
+    },
+    {
+      name: 'ItemStack.getComponent return is branded for sync use',
+      code: `
+        import { ItemStack } from '@minecraft/server';
+        function f(item: ItemStack) {
+          const potion = item.getComponent('potion');
+          if (!potion) return false;
+          return potion.potionEffectType.id;
+        }
+      `,
+    },
+    {
+      name: 'ItemStack.getComponent enchantable is branded for sync use',
+      code: `
+        import { ItemStack } from '@minecraft/server';
+        function f(item: ItemStack) {
+          const enchantable = item.getComponent('minecraft:enchantable');
+          if (!enchantable) return;
+          enchantable.addEnchantment({ type: { id: 'sharpness' }, level: 1 });
+        }
+      `,
+    },
+    {
+      name: 'inventory container via optional chain from getComponent is branded',
+      code: `
+        import { world } from '@minecraft/server';
+        function f() {
+          const player = world.getAllPlayers()[0];
+          const container = player.getComponent('inventory')?.container;
+          if (!container) return 0;
+          return container.size;
+        }
+      `,
+    },
+    {
       name: 'plain reference guarded with an early-return isValid check',
       code: `
         import { Player } from '@minecraft/server';
@@ -83,6 +142,19 @@ ruleTester.run('require-is-valid-check', rule, {
             entity.kill();
           }
         }
+      `,
+    },
+    {
+      name: 'instanceof Player on branded event damagingEntity stays known-valid',
+      code: `
+        import { Player, world } from '@minecraft/server';
+        world.afterEvents.entityHitEntity.subscribe(
+          ({ damagingEntity }) => {
+            if (!(damagingEntity instanceof Player)) return;
+            damagingEntity.sendMessage('hit');
+          },
+          { entityTypes: ['minecraft:player'] }
+        );
       `,
     },
     {

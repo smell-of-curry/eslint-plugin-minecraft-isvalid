@@ -96,6 +96,34 @@ ruleTester.run('no-unnecessary-is-valid-check', rule, {
         }
       `,
     },
+    {
+      name: 'instanceof then await still needs isValid recheck',
+      code: `
+        import { Player, system, world } from '@minecraft/server';
+        world.afterEvents.entityHitEntity.subscribe(
+          async ({ damagingEntity }) => {
+            if (!(damagingEntity instanceof Player)) return;
+            await system.waitTicks(1);
+            if (!damagingEntity.isValid) return;
+            damagingEntity.sendMessage('hit');
+          }
+        );
+      `,
+    },
+    {
+      name: 'isValid in catch after try body remains legitimate',
+      code: `
+        import { world } from '@minecraft/server';
+        world.afterEvents.entityHitEntity.subscribe(({ damagingEntity }) => {
+          try {
+            damagingEntity.kill();
+          } catch {
+            if (!damagingEntity.isValid) return;
+            damagingEntity.kill();
+          }
+        });
+      `,
+    },
   ],
   invalid: [
     {
@@ -107,6 +135,33 @@ ruleTester.run('no-unnecessary-is-valid-check', rule, {
           if (player.isValid) {
             player.kill();
           }
+        }
+      `,
+      errors: [{ messageId: 'unnecessaryIsValidCheck' }],
+    },
+    {
+      name: 'isValid on freshly-read inventory container is unnecessary',
+      code: `
+        import { world } from '@minecraft/server';
+        function f() {
+          const player = world.getAllPlayers()[0];
+          const inventory = player.getComponent('inventory');
+          if (!inventory) return;
+          if (!inventory.container.isValid) return;
+          return inventory.container.size;
+        }
+      `,
+      errors: [{ messageId: 'unnecessaryIsValidCheck' }],
+    },
+    {
+      name: 'isValid on ItemStack.getComponent return is unnecessary',
+      code: `
+        import { ItemStack } from '@minecraft/server';
+        function f(item: ItemStack) {
+          const potion = item.getComponent('potion');
+          if (!potion) return false;
+          if (!potion.isValid) return false;
+          return potion.potionEffectType.id;
         }
       `,
       errors: [{ messageId: 'unnecessaryIsValidCheck' }],
@@ -150,6 +205,21 @@ ruleTester.run('no-unnecessary-is-valid-check', rule, {
           }
           if (player.isValid) player.kill();
         }
+      `,
+      errors: [{ messageId: 'unnecessaryIsValidCheck' }],
+    },
+    {
+      name: 'instanceof Player on branded event entity does not require isValid',
+      code: `
+        import { Player, world } from '@minecraft/server';
+        world.afterEvents.entityHitEntity.subscribe(
+          ({ damagingEntity }) => {
+            if (!(damagingEntity instanceof Player)) return;
+            if (!damagingEntity.isValid) return;
+            damagingEntity.sendMessage('hit');
+          },
+          { entityTypes: ['minecraft:player'] }
+        );
       `,
       errors: [{ messageId: 'unnecessaryIsValidCheck' }],
     },

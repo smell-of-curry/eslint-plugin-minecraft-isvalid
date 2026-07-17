@@ -45,8 +45,14 @@ declare module '@minecraft/server' {
   export interface EntityDamageSource {}
 
   export type EntityIdentifierType<T> = string;
-  export type EntityComponentReturnType<T extends string> = EntityComponent;
-  export type BlockComponentReturnType<T extends string> = BlockComponent;
+  export type EntityComponentReturnType<T extends string> =
+    T extends 'inventory' ? EntityInventoryComponent : EntityComponent;
+  export type BlockComponentReturnType<T extends string> = T extends 'inventory'
+    ? BlockInventoryComponent
+    : BlockComponent;
+  export type ItemComponentReturnType<T extends string> = T extends 'potion'
+    ? ItemPotionComponent
+    : ItemComponent;
 
   export class Component {
     readonly isValid: boolean;
@@ -56,8 +62,26 @@ declare module '@minecraft/server' {
 
   export class EntityComponent extends BlockComponent {}
 
+  export class ItemComponent extends Component {}
+
+  export class ItemPotionComponent extends ItemComponent {
+    readonly potionEffectType: { id: string };
+  }
+
+  export class BlockInventoryComponent extends BlockComponent {
+    readonly container?: Container;
+  }
+
   export class EntityInventoryComponent extends EntityComponent {
-    readonly container: Container | undefined;
+    readonly container: Container;
+  }
+
+  export class EntityEnderInventoryComponent extends EntityComponent {
+    readonly container: Container;
+  }
+
+  export class ItemInventoryComponent extends ItemComponent {
+    readonly container: Container;
   }
 
   export class Block {
@@ -91,6 +115,9 @@ declare module '@minecraft/server' {
 
   export class ItemStack {
     readonly typeId: string;
+    getComponent<T extends string>(
+      componentId: T
+    ): ItemComponentReturnType<T> | undefined;
   }
 
   export class Container {

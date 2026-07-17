@@ -9,15 +9,24 @@ declare module '@minecraft/server' {
   export type ValidMinecraftReference<T> = T & {
     readonly __validMinecraftReferenceBrand?: true;
   };
-  export type ValidCallbackValue<T> = T extends EntityComponent
-    ? ValidMinecraftReference<T>
-    : T extends Container
-      ? ValidContainer
-      : T extends ContainerSlot
-        ? ValidContainerSlot
-        : T extends Entity
-          ? ValidEntity
-          : T;
+  export type ValidEntityInventoryComponent =
+    ValidMinecraftReference<EntityInventoryComponent> & {
+      readonly container: ValidContainer;
+    };
+
+  export type ValidCallbackValue<T> = T extends EntityInventoryComponent
+    ? ValidEntityInventoryComponent
+    : T extends EntityComponent
+      ? ValidMinecraftReference<T>
+      : T extends ItemComponent
+        ? ValidMinecraftReference<T>
+        : T extends Container
+          ? ValidContainer
+          : T extends ContainerSlot
+            ? ValidContainerSlot
+            : T extends Entity
+              ? ValidEntity
+              : T;
 
   export class Entity {
     readonly id: string;
@@ -54,7 +63,7 @@ declare module '@minecraft/server' {
   export class EntityComponent extends Component {}
 
   export class EntityInventoryComponent extends EntityComponent {
-    readonly container: Container | undefined;
+    readonly container: ValidContainer;
   }
 
   export class EntityRideableComponent extends EntityComponent {
@@ -79,11 +88,34 @@ declare module '@minecraft/server' {
     readonly isValid: boolean;
     readonly typeId: string;
     readonly amount: number;
+    getItem(): ItemStack | undefined;
   }
+
+  export class ItemComponent extends Component {}
+
+  export class ItemPotionComponent extends ItemComponent {
+    readonly potionEffectType: { id: string };
+  }
+
+  export class ItemEnchantableComponent extends ItemComponent {
+    addEnchantment(enchantment: { type: { id: string }; level: number }): void;
+    getEnchantments(): { type: { id: string }; level: number }[];
+  }
+
+  export type ItemComponentReturnType<T extends string> = T extends
+    | 'potion'
+    | 'minecraft:potion'
+    ? ItemPotionComponent
+    : T extends 'enchantable' | 'minecraft:enchantable'
+      ? ItemEnchantableComponent
+      : ItemComponent;
 
   export class ItemStack {
     readonly typeId: string;
     amount: number;
+    getComponent<T extends string>(
+      componentId: T
+    ): ValidCallbackValue<ItemComponentReturnType<T>> | undefined;
   }
 
   export class Block {
@@ -144,8 +176,22 @@ declare module '@minecraft/server' {
     ): ValidEventCallback<PlayerSpawnAfterEvent>;
   }
 
+  export interface EntityHitEntityAfterEvent {
+    readonly damagingEntity: Entity;
+    readonly hitEntity: Entity;
+  }
+
+  export interface EntityHitEntityAfterEventSignal {
+    subscribe(callback: (event: EntityHitEntityAfterEvent) => void): void;
+    subscribe(
+      callback: ValidEventCallback<EntityHitEntityAfterEvent>,
+      options?: { entityTypes?: string[] }
+    ): ValidEventCallback<EntityHitEntityAfterEvent>;
+  }
+
   export interface WorldAfterEvents {
     readonly entityHurt: EntityHurtAfterEventSignal;
+    readonly entityHitEntity: EntityHitEntityAfterEventSignal;
     readonly playerSpawn: PlayerSpawnAfterEventSignal;
   }
 

@@ -7,6 +7,11 @@ A reference branded as validated (e.g. `ValidPlayer`) is guaranteed valid within
 the synchronous scope where it was obtained, so re-checking `isValid` there is
 redundant noise.
 
+Control-flow narrowing such as `entity instanceof Player` drops the optional
+Valid\* brand from the use-site type. The rule still treats the binding as
+known-valid when its **declared** type carries the brand (e.g. a
+`ValidEventCallback` `damagingEntity` narrowed to `Player`).
+
 The rule deliberately does **not** warn when the re-check is justified:
 
 - after an `await`/`yield` on the path reaching the check (the handle may have
@@ -41,6 +46,12 @@ if (player.isValid) {
 
 world.getAllPlayers().forEach(player => {
   if (player.isValid) player.kill(); // already valid
+});
+
+world.afterEvents.entityHitEntity.subscribe(({ damagingEntity }) => {
+  if (!(damagingEntity instanceof Player)) return;
+  if (!damagingEntity.isValid) return; // already valid from event brand
+  damagingEntity.sendMessage('hit');
 });
 ```
 

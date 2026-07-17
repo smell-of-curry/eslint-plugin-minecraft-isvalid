@@ -1,10 +1,11 @@
 import type {
   ParserServicesWithTypeInformation,
+  TSESLint,
   TSESTree,
 } from '@typescript-eslint/utils';
 import type * as ts from 'typescript';
 
-import { stripLeftHandSideWrappers } from './ast';
+import { getRootIdentifier, stripLeftHandSideWrappers } from './ast';
 import { VALID_REFERENCE_BRAND } from './constants';
 
 /** Parser services guaranteed to carry full type information. */
@@ -44,6 +45,47 @@ export function typeHasPrevalidatedBrand(type: ts.Type): boolean {
     return true;
   if (!('types' in type) || !Array.isArray(type.types)) return false;
   return (type.types as ts.Type[]).some(t => typeHasPrevalidatedBrand(t));
+}
+
+/**
+ * Resolves the declared (binding-site) type of a reference's root identifier.
+ *
+ * Control-flow narrowing such as `entity instanceof Player` rewrites the
+ * use-site type to the subclass and drops the optional Valid* brand from
+ * intersections. The binding's declared type still carries the brand, so
+ * callers can fall back to this when the use-site type looks unbranded.
+ *
+ * @param expression The reference expression to inspect.
+ * @param services Type-aware parser services.
+ * @param checker The TypeScript type checker.
+ * @param sourceCode The source code, used to resolve scopes.
+ * @returns the binding's declared type, or null if it cannot be resolved.
+ */
+export function getBindingDeclaredType(
+  expression: TSESTree.LeftHandSideExpression,
+  services: TypeAwareServices,
+  checker: ts.TypeChecker,
+  sourceCode: Readonly<TSESLint.SourceCode>
+): ts.Type | null {
+  const rootId = getRootIdentifier(expression);
+  if (!rootId) return null;
+
+  let search: TSESLint.Scope.Scope | null = sourceCode.getScope(rootId);
+  while (search) {
+    const found = search.set.get(rootId.name);
+    if (found && found.defs.length > 0) {
+      const nameNode = found.defs[0].name;
+      if (!nameNode) return null;
+      const tsNode = services.esTreeNodeToTSNodeMap.get(nameNode as never) as
+        | ts.Node
+        | undefined;
+      if (!tsNode) return null;
+      return checker.getTypeAtLocation(tsNode);
+    }
+    search = search.upper;
+  }
+
+  return null;
 }
 
 /**

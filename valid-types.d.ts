@@ -41,9 +41,29 @@ declare module '@minecraft/server' {
   export type ValidDimension = ValidMinecraftReference<Dimension>;
   export type ValidEntity = ValidMinecraftReference<Entity>;
   export type ValidEntityComponent = ValidMinecraftReference<EntityComponent>;
+  /**
+   * Class+interface merge cannot rewrite `EntityInventoryComponent.container`
+   * (still typed `Container` on the class). Intersect the branded container onto
+   * the Valid* alias so `getComponent('inventory').container` is known-valid.
+   */
   export type ValidEntityInventoryComponent =
-    ValidMinecraftReference<EntityInventoryComponent>;
+    ValidMinecraftReference<EntityInventoryComponent> & {
+      readonly container: ValidContainer;
+    };
   export type ValidInventoryComponent = ValidEntityInventoryComponent;
+  export type ValidEntityEnderInventoryComponent =
+    ValidMinecraftReference<EntityEnderInventoryComponent> & {
+      readonly container: ValidContainer;
+    };
+  export type ValidBlockInventoryComponent =
+    ValidMinecraftReference<BlockInventoryComponent> & {
+      readonly container?: ValidContainer;
+    };
+  export type ValidItemInventoryComponent =
+    ValidMinecraftReference<ItemInventoryComponent> & {
+      readonly container: ValidContainer;
+    };
+  export type ValidItemComponent = ValidMinecraftReference<ItemComponent>;
   /**
    * @deprecated Use {@link ItemStack}. ItemStack has no `isValid` lifecycle;
    * this alias remains only for backwards-compatible imports.
@@ -59,37 +79,55 @@ declare module '@minecraft/server' {
     ValidCallbackHandlers<Minecraft.BlockCustomComponent>;
   export type ValidItemCustomComponent =
     ValidCallbackHandlers<Minecraft.ItemCustomComponent>;
+  /**
+   * Brands a {@link Block.getComponent} return. `BlockInventoryComponent.container`
+   * is optional, so a `T extends BlockInventoryComponent` check is structurally
+   * true for almost any `isValid` handle — key off the component id instead.
+   */
+  export type ValidBlockComponentReturn<T extends string> = T extends
+    | 'inventory'
+    | 'minecraft:inventory'
+    ? ValidBlockInventoryComponent
+    : ValidCallbackValue<Minecraft.BlockComponentReturnType<T>>;
   export type ValidCallbackValue<T> = T extends Player
     ? ValidPlayer
     : T extends EntityInventoryComponent
       ? ValidEntityInventoryComponent
-      : T extends EntityComponent
-        ? ValidMinecraftReference<T>
-        : T extends BlockComponent
-          ? ValidMinecraftReference<T>
-          : T extends BlockPermutation
+      : T extends EntityEnderInventoryComponent
+        ? ValidEntityEnderInventoryComponent
+        : T extends ItemInventoryComponent
+          ? ValidItemInventoryComponent
+          : T extends ItemComponent
             ? ValidMinecraftReference<T>
-            : T extends Block
-              ? ValidBlock
-              : T extends Container
-                ? ValidContainer
-                : T extends ContainerSlot
-                  ? ValidContainerSlot
-                  : T extends Dimension
-                    ? ValidDimension
-                    : T extends Entity
-                      ? ValidEntity
-                      : T extends (...args: any[]) => any
-                        ? T
-                        : T extends readonly (infer U)[]
-                          ? readonly ValidCallbackValue<U>[]
-                          : T extends Array<infer U>
-                            ? ValidCallbackValue<U>[]
-                            : T extends object
-                              ? T & {
-                                  [K in keyof T]: ValidCallbackValue<T[K]>;
-                                }
-                              : T;
+            : T extends EntityComponent
+              ? ValidMinecraftReference<T>
+              : T extends BlockComponent
+                ? ValidMinecraftReference<T>
+                : T extends BlockPermutation
+                  ? ValidMinecraftReference<T>
+                  : T extends Block
+                    ? ValidBlock
+                    : T extends Container
+                      ? ValidContainer
+                      : T extends ContainerSlot
+                        ? ValidContainerSlot
+                        : T extends Dimension
+                          ? ValidDimension
+                          : T extends Entity
+                            ? ValidEntity
+                            : T extends (...args: any[]) => any
+                              ? T
+                              : T extends readonly (infer U)[]
+                                ? readonly ValidCallbackValue<U>[]
+                                : T extends Array<infer U>
+                                  ? ValidCallbackValue<U>[]
+                                  : T extends object
+                                    ? T & {
+                                        [K in keyof T]: ValidCallbackValue<
+                                          T[K]
+                                        >;
+                                      }
+                                    : T;
   interface World {
     getAllPlayers(): ValidPlayer[];
     getPlayers(options?: Minecraft.EntityQueryOptions): ValidPlayer[];
@@ -119,7 +157,7 @@ declare module '@minecraft/server' {
   interface Block {
     getComponent<T extends string>(
       componentId: T
-    ): ValidCallbackValue<Minecraft.BlockComponentReturnType<T>> | undefined;
+    ): ValidBlockComponentReturn<T> | undefined;
     above(steps?: number): ValidBlock | undefined;
     below(steps?: number): ValidBlock | undefined;
     north(steps?: number): ValidBlock | undefined;
@@ -130,6 +168,16 @@ declare module '@minecraft/server' {
   }
   interface Container {
     getSlot(slot: number): ValidContainerSlot;
+  }
+  /**
+   * Fresh {@link ItemStack.getComponent} returns are live handles (same
+   * contract as {@link Entity.getComponent}). Brand them so callers are not
+   * forced to re-check `isValid` on the next line.
+   */
+  interface ItemStack {
+    getComponent<T extends string>(
+      componentId: T
+    ): ValidCallbackValue<Minecraft.ItemComponentReturnType<T>> | undefined;
   }
   interface EntityEquippableComponent {
     getEquipmentSlot(
