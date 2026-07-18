@@ -148,6 +148,14 @@ declare module '@minecraft/server' {
       options?: Minecraft.EntityRaycastOptions
     ): { distance: number; entity: ValidEntity }[];
   }
+  /**
+   * Fresh {@link Player.onScreenDisplay} on a live player is a live handle
+   * (same contract as {@link Entity.getComponent}). Brand it so callers are
+   * not forced to re-check `display.isValid` on the next line.
+   */
+  interface Player {
+    readonly onScreenDisplay: ValidScreenDisplay;
+  }
   interface Dimension {
     getBlock(location: Minecraft.Vector3): ValidBlock | undefined;
     getEntities(options?: Minecraft.EntityQueryOptions): ValidEntity[];

@@ -102,3 +102,18 @@ tests/
 - Do not add `@minecraft/server` as a dependency; the shipped `valid-types.d.ts`
   is consumed by downstream projects that already have it.
 - Do not commit `dist/` (it is built on publish via `prepublishOnly`).
+
+## Learned User Preferences
+
+- Do not add exhaustive per-component `Valid*` aliases (`ValidBlockSignComponent`,
+  `ValidEntityHealthComponent`, …). Prefer `ValidMinecraftReference<T>` at call
+  sites; named aliases only when a nested live handle needs rebranding.
+
+## Learned Workspace Facts
+
+- `ValidCallbackValue` already brands `BlockComponent` / `EntityComponent` /
+  `ItemComponent` subtypes from `getComponent`. Inventory needs special aliases
+  because `.container` stays a plain `Container` under class merge and must be
+  intersected with `ValidContainer`; leaf components without nested handles do
+  not. `Player.onScreenDisplay` is branded `ValidScreenDisplay` the same way —
+  a live player’s screen display does not need a second `isValid` check.

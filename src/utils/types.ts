@@ -6,7 +6,7 @@ import type {
 import type * as ts from 'typescript';
 
 import { getRootIdentifier, stripLeftHandSideWrappers } from './ast';
-import { VALID_REFERENCE_BRAND } from './constants';
+import { DEFAULT_TRACKED_TYPES, VALID_REFERENCE_BRAND } from './constants';
 
 /** Parser services guaranteed to carry full type information. */
 export type TypeAwareServices = ParserServicesWithTypeInformation;
@@ -89,20 +89,64 @@ export function getBindingDeclaredType(
 }
 
 /**
- * Determines whether a type is branded, or has any member property that is a
- * branded validated reference (e.g. an event payload `{ player: ValidPlayer }`).
+ * Whether a type is (or extends) a tracked Script API handle. Tracked handles
+ * may expose nested Valid* members (e.g. `Player.onScreenDisplay`) without the
+ * handle itself being prevalidated — those nested brands must not lift to the
+ * parent.
+ *
+ * @param type The type to inspect.
+ * @param trackedTypes Type names treated as tracked handles.
+ * @param seen Types already visited, to guard against cyclic hierarchies.
+ * @returns true if the type matches a tracked handle name.
+ */
+export function typeIsTrackedHandle(
+  type: ts.Type,
+  trackedTypes: ReadonlySet<string> = new Set(DEFAULT_TRACKED_TYPES),
+  seen: Set<ts.Type> = new Set()
+): boolean {
+  if (seen.has(type)) return false;
+  seen.add(type);
+
+  if ('types' in type && Array.isArray(type.types)) {
+    return (type.types as ts.Type[]).some(sub =>
+      typeIsTrackedHandle(sub, trackedTypes, seen)
+    );
+  }
+
+  const symbol = type.aliasSymbol ?? type.getSymbol();
+  if (symbol && trackedTypes.has(symbol.getName())) return true;
+
+  const bases = (type as ts.InterfaceType).getBaseTypes?.() ?? [];
+  for (const base of bases) {
+    if (typeIsTrackedHandle(base, trackedTypes, seen)) return true;
+  }
+  return false;
+}
+
+/**
+ * Determines whether a type is branded, or — for non-handle object/event
+ * payloads — has any member property that is a branded validated reference
+ * (e.g. `{ player: ValidPlayer }`).
+ *
+ * Nested Valid* members on tracked handles (e.g. `Player.onScreenDisplay`)
+ * do not make the handle itself prevalidated.
  *
  * @param type The type to inspect.
  * @param checker The TypeScript type checker.
  * @param contextNode The node used to resolve member symbol types.
- * @returns true if the type or any of its members is a validated reference.
+ * @param trackedTypes Type names treated as tracked handles.
+ * @returns true if the type or (for non-handles) any of its members is validated.
  */
 export function typeOrMembersHavePrevalidatedBrand(
   type: ts.Type,
   checker: ts.TypeChecker,
-  contextNode: ts.Node
+  contextNode: ts.Node,
+  trackedTypes: ReadonlySet<string> = new Set(DEFAULT_TRACKED_TYPES)
 ): boolean {
   if (typeHasPrevalidatedBrand(type)) return true;
+  // Tracked handles keep their own isValid lifecycle; nested Valid* members
+  // (onScreenDisplay, inventory.container, …) must not brand the parent.
+  if (typeIsTrackedHandle(type, trackedTypes)) return false;
   for (const prop of type.getProperties()) {
     if (prop.getName() === VALID_REFERENCE_BRAND) continue;
     const propType = checker.getTypeOfSymbolAtLocation(prop, contextNode);

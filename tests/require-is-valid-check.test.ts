@@ -75,6 +75,27 @@ ruleTester.run('require-is-valid-check', rule, {
       `,
     },
     {
+      name: 'onScreenDisplay from ValidPlayer is branded ValidScreenDisplay',
+      code: `
+        import { world } from '@minecraft/server';
+        function f() {
+          const player = world.getAllPlayers()[0];
+          player.onScreenDisplay.setActionBar('hi');
+        }
+      `,
+    },
+    {
+      name: 'onScreenDisplay alias from ValidPlayer is branded for sync use',
+      code: `
+        import { world } from '@minecraft/server';
+        function f() {
+          const player = world.getAllPlayers()[0];
+          const display = player.onScreenDisplay;
+          display.setTitle('hi');
+        }
+      `,
+    },
+    {
       name: 'plain reference guarded with an early-return isValid check',
       code: `
         import { Player } from '@minecraft/server';

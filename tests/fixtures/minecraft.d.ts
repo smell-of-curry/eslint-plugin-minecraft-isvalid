@@ -48,8 +48,17 @@ declare module '@minecraft/server' {
       | undefined;
   }
 
+  export class ScreenDisplay {
+    readonly isValid: boolean;
+    setActionBar(text: string): void;
+    setTitle(text: string): void;
+  }
+
+  export type ValidScreenDisplay = ValidMinecraftReference<ScreenDisplay>;
+
   export class Player extends Entity {
     readonly name: string;
+    readonly onScreenDisplay: ValidScreenDisplay;
     sendMessage(message: string): void;
   }
 

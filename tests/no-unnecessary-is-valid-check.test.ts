@@ -154,6 +154,31 @@ ruleTester.run('no-unnecessary-is-valid-check', rule, {
       errors: [{ messageId: 'unnecessaryIsValidCheck' }],
     },
     {
+      name: 'isValid on ValidPlayer.onScreenDisplay is unnecessary',
+      code: `
+        import { world } from '@minecraft/server';
+        function f() {
+          const player = world.getAllPlayers()[0];
+          if (!player.onScreenDisplay.isValid) return;
+          player.onScreenDisplay.setActionBar('hi');
+        }
+      `,
+      errors: [{ messageId: 'unnecessaryIsValidCheck' }],
+    },
+    {
+      name: 'isValid on onScreenDisplay alias from ValidPlayer is unnecessary',
+      code: `
+        import { world } from '@minecraft/server';
+        function f() {
+          const player = world.getAllPlayers()[0];
+          const display = player.onScreenDisplay;
+          if (!display.isValid) return;
+          display.setActionBar('hi');
+        }
+      `,
+      errors: [{ messageId: 'unnecessaryIsValidCheck' }],
+    },
+    {
       name: 'isValid on ItemStack.getComponent return is unnecessary',
       code: `
         import { ItemStack } from '@minecraft/server';

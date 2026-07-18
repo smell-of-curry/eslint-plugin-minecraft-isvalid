@@ -53,6 +53,8 @@ function onHit(player: Player) {
 // Branded reference obtained and used synchronously.
 const player = world.getAllPlayers()[0];
 player.kill();
+// Fresh onScreenDisplay on a live player is branded — no second isValid.
+player.onScreenDisplay.setActionBar('hi');
 
 // Pre-validated event payload used directly.
 world.afterEvents.entityHurt.subscribe(event => {

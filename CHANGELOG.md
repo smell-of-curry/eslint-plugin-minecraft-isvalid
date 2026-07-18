@@ -1,5 +1,37 @@
 # Changelog
 
+## 0.1.3
+
+### `valid-types`
+
+- Brand `Player.onScreenDisplay` as `ValidScreenDisplay`. A live player's screen
+  display is a fresh handle (same contract as `Entity.getComponent`) — callers
+  no longer need a second `display.isValid` check immediately after reading it.
+
+### `require-is-valid-check` / brand detection
+
+- Nested Valid\* members on **tracked handles** (e.g. `Player.onScreenDisplay`)
+  no longer make the parent handle itself prevalidated. Previously, branding
+  `onScreenDisplay` incorrectly treated plain `Player` parameters as already
+  valid and silenced `missingIsValidCheck` on them.
+- Add `typeIsTrackedHandle` and teach `typeOrMembersHavePrevalidatedBrand` to
+  skip member-walk for tracked handle types (event payloads like
+  `{ player: ValidPlayer }` still brand via members).
+
+### Tests / docs
+
+- Cover branded `onScreenDisplay` sync use and flag unnecessary
+  `onScreenDisplay.isValid` checks.
+- Document the `onScreenDisplay` branding contract in
+  `require-is-valid-check` docs and `AGENTS.md`.
+
+### Upgrade notes
+
+After bumping, remove redundant `player.onScreenDisplay.isValid` guards when
+the player is already known-valid (`ValidPlayer` or a prior `player.isValid`
+check in the same sync stretch). Keep `player.isValid` after `await` /
+deferred callbacks — only the display double-check is junk.
+
 ## 0.1.2
 
 ### `valid-types`

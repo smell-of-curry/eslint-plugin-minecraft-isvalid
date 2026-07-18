@@ -902,6 +902,9 @@ export const requireIsValidCheck = createRule<RuleOptions, MessageIds>({
       type: ts.Type,
       contextNode: ts.Node
     ): boolean {
+      // Tracked handles may expose nested Valid* members (e.g. Player's
+      // onScreenDisplay) without the handle itself being prevalidated.
+      if (getTrackedTypeNameFromType(type)) return false;
       for (const prop of type.getProperties()) {
         if (prop.getName() === VALID_REFERENCE_BRAND) continue;
         const propType = checker.getTypeOfSymbolAtLocation(prop, contextNode);
