@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.1.4
+
+### `valid-types`
+
+- Keep `entitySpawn` and `entityLoad` payload entities unbranded. Earlier
+  subscribers can remove the entity before later subscribers receive the same
+  event, so those handlers must check `entity.isValid`.
+
+### Tests / docs
+
+- Cover `entitySpawn` / `entityLoad` requiring `isValid` before unsafe use,
+  and allowing safe property reads (`id` / `typeId`) without a guard.
+- Document the unbranded spawn/load contract in `require-is-valid-check` docs.
+
+### Upgrade notes
+
+After bumping, add `if (!entity.isValid) return;` (or equivalent) at the top of
+`entitySpawn` / `entityLoad` handlers before any non-safe use. Remove any
+assumption that those event payloads are already `ValidEntity`.
+
 ## 0.1.3
 
 ### `valid-types`

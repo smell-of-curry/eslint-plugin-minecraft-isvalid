@@ -372,8 +372,47 @@ ruleTester.run('require-is-valid-check', rule, {
         }
       `,
     },
+    {
+      name: 'entitySpawn payload guarded before unsafe use',
+      code: `
+        import { world } from '@minecraft/server';
+        world.afterEvents.entitySpawn.subscribe(({ entity }) => {
+          if (!entity.isValid) return;
+          entity.getComponent('minecraft:health');
+        });
+      `,
+    },
+    {
+      name: 'entityLoad payload safe properties need no guard',
+      code: `
+        import { world } from '@minecraft/server';
+        world.afterEvents.entityLoad.subscribe(({ entity }) => {
+          return entity.id + entity.typeId;
+        });
+      `,
+    },
   ],
   invalid: [
+    {
+      name: 'entitySpawn payload requires an isValid check',
+      code: `
+        import { world } from '@minecraft/server';
+        world.afterEvents.entitySpawn.subscribe(({ entity }) => {
+          entity.getComponent('minecraft:health');
+        });
+      `,
+      errors: [{ messageId: 'missingIsValidCheck' }],
+    },
+    {
+      name: 'entityLoad payload requires an isValid check',
+      code: `
+        import { world } from '@minecraft/server';
+        world.afterEvents.entityLoad.subscribe(({ entity }) => {
+          entity.kill();
+        });
+      `,
+      errors: [{ messageId: 'missingIsValidCheck' }],
+    },
     {
       name: 'plain reference used without any isValid check',
       code: `

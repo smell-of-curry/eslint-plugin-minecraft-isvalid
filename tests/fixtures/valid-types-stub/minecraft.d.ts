@@ -242,6 +242,10 @@ declare module '@minecraft/server' {
     entity: Entity;
   }
 
+  export class EntityLoadAfterEvent {
+    entity: Entity;
+  }
+
   export class PlayerInteractWithEntityAfterEvent {
     readonly beforeItemStack?: ItemStack;
     readonly itemStack?: ItemStack;
@@ -299,6 +303,13 @@ declare module '@minecraft/server' {
     unsubscribe(callback: (arg0: EntitySpawnAfterEvent) => void): void;
   }
 
+  export class EntityLoadAfterEventSignal {
+    subscribe(
+      callback: (arg0: EntityLoadAfterEvent) => void
+    ): (arg0: EntityLoadAfterEvent) => void;
+    unsubscribe(callback: (arg0: EntityLoadAfterEvent) => void): void;
+  }
+
   export class PlayerInteractWithEntityAfterEventSignal {
     subscribe(
       callback: (arg0: PlayerInteractWithEntityAfterEvent) => void
@@ -318,6 +329,7 @@ declare module '@minecraft/server' {
   export interface WorldAfterEvents {
     readonly chatSend: ChatSendAfterEventSignal;
     readonly entityHitEntity: EntityHitEntityAfterEventSignal;
+    readonly entityLoad: EntityLoadAfterEventSignal;
     readonly entitySpawn: EntitySpawnAfterEventSignal;
     readonly playerInteractWithEntity: PlayerInteractWithEntityAfterEventSignal;
     readonly projectileHitEntity: ProjectileHitEntityAfterEventSignal;
@@ -363,13 +375,12 @@ declare module '@minecraft/server' {
   export class EntityHealBeforeEvent {}
   export class EntityHealthChangedAfterEvent {}
   export class EntityHitBlockAfterEvent {}
-  // EntityHitEntityAfterEvent / EntityHurtBeforeEvent / EntitySpawnAfterEvent
-  // defined above with payload fields for compile fixtures.
+  // EntityHitEntityAfterEvent / EntityHurtBeforeEvent / EntityLoadAfterEvent /
+  // EntitySpawnAfterEvent are defined above with payload fields for fixtures.
   export class EntityHurtAfterEvent {}
   export class EntityItemDropAfterEvent {}
   export class EntityItemPickupAfterEvent {}
   export class EntityItemPickupBeforeEvent {}
-  export class EntityLoadAfterEvent {}
   export class EntityRemoveBeforeEvent {}
   export class EntityStartSneakingAfterEvent {}
   export class EntityUpgradeAfterEvent {}

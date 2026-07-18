@@ -90,9 +90,20 @@ world.afterEvents.playerInteractWithEntity.subscribe(({ player, target }) => {
   expectValidEntity(target);
 });
 
-// No-options signal still brands payload Valid*.
+// Spawn/load payloads stay plain: an earlier subscriber can remove the entity
+// before a later subscriber receives the same event.
 world.afterEvents.entitySpawn.subscribe(({ entity }) => {
-  expectValidEntity(entity);
+  type EntityHasBrand =
+    '__validMinecraftReferenceBrand' extends keyof typeof entity ? true : false;
+  const _entityHasBrand: EntityHasBrand = false;
+  void _entityHasBrand;
+});
+
+world.afterEvents.entityLoad.subscribe(({ entity }) => {
+  type EntityHasBrand =
+    '__validMinecraftReferenceBrand' extends keyof typeof entity ? true : false;
+  const _entityHasBrand: EntityHasBrand = false;
+  void _entityHasBrand;
 });
 
 system.beforeEvents.startup.subscribe(init => {

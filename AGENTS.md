@@ -117,3 +117,5 @@ tests/
   intersected with `ValidContainer`; leaf components without nested handles do
   not. `Player.onScreenDisplay` is branded `ValidScreenDisplay` the same way —
   a live player’s screen display does not need a second `isValid` check.
+  `entitySpawn` / `entityLoad` stay unbranded: an earlier subscriber can remove
+  the entity before a later subscriber runs, so handlers must check `isValid`.

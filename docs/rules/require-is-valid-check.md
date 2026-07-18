@@ -25,7 +25,9 @@ equivalent narrowing) before such references are used.
   (`system.run`, `runTimeout`, `Promise.then`, an event handler closing over an
   outer handle, …) also require revalidation. Pre-validated event _parameters_
   are valid inside that event callback only; capturing them into a nested
-  deferred callback still requires revalidation.
+  deferred callback still requires revalidation. `entitySpawn` and `entityLoad`
+  entities remain plain because an earlier subscriber can remove them before a
+  later subscriber receives the same event.
 - **Plain aliases** — assigning a plain tracked handle to a new variable does
   **not** make the alias known-valid. Only branded/prevalidated values are
   treated as known-valid at declaration/assignment.

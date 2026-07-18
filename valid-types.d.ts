@@ -309,28 +309,12 @@ declare module '@minecraft/server' {
       callback: ValidEventCallback<Minecraft.EntityItemPickupBeforeEvent>
     ): void;
   }
-  interface EntityLoadAfterEventSignal {
-    subscribe(
-      callback: ValidEventCallback<Minecraft.EntityLoadAfterEvent>
-    ): ValidEventCallback<Minecraft.EntityLoadAfterEvent>;
-    unsubscribe(
-      callback: ValidEventCallback<Minecraft.EntityLoadAfterEvent>
-    ): void;
-  }
   interface EntityRemoveBeforeEventSignal {
     subscribe(
       callback: ValidEventCallback<Minecraft.EntityRemoveBeforeEvent>
     ): ValidEventCallback<Minecraft.EntityRemoveBeforeEvent>;
     unsubscribe(
       callback: ValidEventCallback<Minecraft.EntityRemoveBeforeEvent>
-    ): void;
-  }
-  interface EntitySpawnAfterEventSignal {
-    subscribe(
-      callback: ValidEventCallback<Minecraft.EntitySpawnAfterEvent>
-    ): ValidEventCallback<Minecraft.EntitySpawnAfterEvent>;
-    unsubscribe(
-      callback: ValidEventCallback<Minecraft.EntitySpawnAfterEvent>
     ): void;
   }
   interface ItemUseAfterEventSignal {

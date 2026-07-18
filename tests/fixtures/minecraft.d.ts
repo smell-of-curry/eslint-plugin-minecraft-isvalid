@@ -161,6 +161,22 @@ declare module '@minecraft/server' {
     subscribe(callback: (event: EntityHurtAfterEvent) => void): void;
   }
 
+  export interface EntitySpawnAfterEvent {
+    readonly entity: Entity;
+  }
+
+  export interface EntitySpawnAfterEventSignal {
+    subscribe(callback: (event: EntitySpawnAfterEvent) => void): void;
+  }
+
+  export interface EntityLoadAfterEvent {
+    readonly entity: Entity;
+  }
+
+  export interface EntityLoadAfterEventSignal {
+    subscribe(callback: (event: EntityLoadAfterEvent) => void): void;
+  }
+
   /**
    * Mirrors shipped valid-types: unbranded event fields + subscribe overload
    * that brands via ValidEventCallback (first overload stays plain Player).
@@ -201,6 +217,8 @@ declare module '@minecraft/server' {
   export interface WorldAfterEvents {
     readonly entityHurt: EntityHurtAfterEventSignal;
     readonly entityHitEntity: EntityHitEntityAfterEventSignal;
+    readonly entityLoad: EntityLoadAfterEventSignal;
+    readonly entitySpawn: EntitySpawnAfterEventSignal;
     readonly playerSpawn: PlayerSpawnAfterEventSignal;
   }
 

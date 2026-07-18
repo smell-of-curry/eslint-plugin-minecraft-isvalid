@@ -124,6 +124,26 @@ ruleTester.run('no-unnecessary-is-valid-check', rule, {
         });
       `,
     },
+    {
+      name: 'entitySpawn payload isValid check is required',
+      code: `
+        import { world } from '@minecraft/server';
+        world.afterEvents.entitySpawn.subscribe(({ entity }) => {
+          if (!entity.isValid) return;
+          entity.remove();
+        });
+      `,
+    },
+    {
+      name: 'entityLoad payload isValid check is required',
+      code: `
+        import { world } from '@minecraft/server';
+        world.afterEvents.entityLoad.subscribe(({ entity }) => {
+          if (!entity.isValid) return;
+          entity.kill();
+        });
+      `,
+    },
   ],
   invalid: [
     {
