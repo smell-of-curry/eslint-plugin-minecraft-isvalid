@@ -128,11 +128,21 @@ ruleTester.run('require-is-valid-check', rule, {
       `,
     },
     {
-      name: 'pre-validated event callback parameter used directly',
+      name: 'entity-subject after-event payload guarded with isValid',
       code: `
         import { world } from '@minecraft/server';
         world.afterEvents.entityHurt.subscribe(event => {
+          if (!event.hurtEntity.isValid) return;
           event.hurtEntity.kill();
+        });
+      `,
+    },
+    {
+      name: 'pre-validated event callback parameter used directly',
+      code: `
+        import { world } from '@minecraft/server';
+        world.afterEvents.entityHitEntity.subscribe(event => {
+          event.hitEntity.kill();
         });
       `,
     },
@@ -477,10 +487,20 @@ ruleTester.run('require-is-valid-check', rule, {
       name: 'nested event then system.run capture requires revalidation',
       code: `
         import { world, system } from '@minecraft/server';
-        world.afterEvents.entityHurt.subscribe(event => {
+        world.afterEvents.entityHitEntity.subscribe(event => {
           system.run(() => {
-            event.hurtEntity.kill();
+            event.hitEntity.kill();
           });
+        });
+      `,
+      errors: [{ messageId: 'missingIsValidCheck' }],
+    },
+    {
+      name: 'plain entity-subject after-event payload requires isValid check',
+      code: `
+        import { world } from '@minecraft/server';
+        world.afterEvents.entityHurt.subscribe(event => {
+          event.hurtEntity.kill();
         });
       `,
       errors: [{ messageId: 'missingIsValidCheck' }],

@@ -1,5 +1,64 @@
 # Changelog
 
+## 0.2.0
+
+### New rule: `require-execution-privilege`
+
+- Statically detects Bedrock execution-privilege violations (runtime
+  `ReferenceError: Native function [...] cannot be used in restricted
+execution.`) by trusting the privilege marker sentences in the installed
+  `@minecraft/server` JSDoc (both the current `restricted-execution` and the
+  legacy `read-only mode` wording).
+- Flags forbidden calls and property edits in **restricted** contexts
+  (before-event / custom-command callbacks) and non-allowlisted calls and
+  property reads in **early** contexts (module top level, `startup`, top-level
+  promise continuations). Escape semantics: `system.run*` always escapes to
+  default; `await` escapes restricted but **not** early.
+- Early property-read checks apply only to **class members** (native getters);
+  enum members, interface properties (e.g. `Vector3.x`), and module-level
+  consts are exempt.
+- **Same-file synchronous call-graph propagation**: a restricted/early call to
+  a same-file helper is scanned transitively (cycle-guarded, depth-capped) and
+  violations are reported at the helper call site, naming both the helper and
+  the offending API. Cross-file helpers remain out of scope.
+- Enabled as `error` in the recommended config.
+
+### `valid-types`
+
+- Stop branding entity-subject after-event payloads. After-events dispatch at
+  the end of the tick, so any entity that is the _subject_ of the event may
+  already have been removed when the handler runs (e.g. killed and despawned
+  by script in the same tick — the exact failure observed in production with
+  `entityHitEntity.hitEntity.getComponent('health')` throwing
+  `InvalidEntityError`). Removed `ValidEventCallback` subscribe overloads for:
+  `dataDrivenEntityTrigger`, `effectAdd`, `entityDie`, `entityHeal`,
+  `entityHealthChanged`, `entityHitBlock`, `entityHitEntity`, `entityHurt`,
+  `entityItemDrop`, `entityItemPickup`, `entityStartSneaking`,
+  `entityUpgrade`, `entityContainerClosed`, `entityContainerOpened`,
+  `explosion`, `blockExplode`, `buttonPush`, `pressurePlatePop`,
+  `pressurePlatePush`, `tripWireTrip`, `targetBlockHit`,
+  `projectileHitBlock`, `projectileHitEntity`, and
+  `playerInteractWithEntity` (after).
+- `ProjectileHitEntityAfterEvent.getEntityHit()` no longer returns a branded
+  entity (the hit entity may have died before after-event dispatch).
+- Before-events stay branded (they run synchronously while the payload is
+  alive), as do after-events whose payload is only the _acting_ player
+  (`itemUse.source`, `playerBreakBlock.player`, `chatSend.sender`, …).
+
+### Tests
+
+- Rule-test fixtures no longer accidentally merge the shipped
+  `valid-types.d.ts` into the rule-test program (`tests/fixtures/tsconfig.json`
+  now excludes `valid-types-stub`, which is compiled as its own program).
+- Cover plain entity-subject after-event payloads requiring `isValid`, and
+  the compile fixture asserts hit/interact/projectile payloads are unbranded.
+
+### Upgrade notes
+
+Handlers for the events listed above must now guard with `entity.isValid`
+(or an equivalent type-guard) before any non-safe use, exactly like
+`entitySpawn` / `entityLoad` since 0.1.4.
+
 ## 0.1.4
 
 ### `valid-types`

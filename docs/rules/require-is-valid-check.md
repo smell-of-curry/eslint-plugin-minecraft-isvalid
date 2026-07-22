@@ -25,9 +25,15 @@ equivalent narrowing) before such references are used.
   (`system.run`, `runTimeout`, `Promise.then`, an event handler closing over an
   outer handle, …) also require revalidation. Pre-validated event _parameters_
   are valid inside that event callback only; capturing them into a nested
-  deferred callback still requires revalidation. `entitySpawn` and `entityLoad`
-  entities remain plain because an earlier subscriber can remove them before a
-  later subscriber receives the same event.
+  deferred callback still requires revalidation. Entity-subject after-event
+  payloads remain plain (`entitySpawn`, `entityLoad`, `entityDie`,
+  `entityHurt`, `entityHitEntity`, `projectileHitEntity`,
+  `playerInteractWithEntity.target`, …): after-events dispatch at the end of
+  the tick, so the subject entity may already have been removed — e.g. an
+  earlier subscriber removes it, or it was killed and despawned by script in
+  the same tick. Before-event payloads and acting-player after-event payloads
+  (`itemUse.source`, `playerBreakBlock.player`, `chatSend.sender`, …) stay
+  branded.
 - **Plain aliases** — assigning a plain tracked handle to a new variable does
   **not** make the alias known-valid. Only branded/prevalidated values are
   treated as known-valid at declaration/assignment.

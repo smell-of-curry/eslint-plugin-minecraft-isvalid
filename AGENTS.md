@@ -5,9 +5,10 @@ Guidance for AI agents and contributors working in this repository.
 ## What this project is
 
 `eslint-plugin-minecraft-isvalid` is a small, focused, **type-aware** ESLint
-plugin for the Minecraft Bedrock Script API (`@minecraft/server`). It ships two
-rules plus a `Valid*` type-branding augmentation that the rules use to reason
-about which references are known-valid.
+plugin for the Minecraft Bedrock Script API (`@minecraft/server`). It ships
+rules for `isValid` checking and execution-privilege violations, plus a `Valid*`
+type-branding augmentation that the validity rules use to reason about which
+references are known-valid.
 
 ## Repository layout
 
@@ -15,12 +16,14 @@ about which references are known-valid.
 src/
   index.ts                 # plugin entry: meta, rules map, recommended config
   rules/
-    require-is-valid-check.ts        # type: 'problem'  (default: error)
-    no-unnecessary-is-valid-check.ts # type: 'suggestion' (default: warn)
+    require-is-valid-check.ts          # type: 'problem'  (default: error)
+    no-unnecessary-is-valid-check.ts   # type: 'suggestion' (default: warn)
+    require-execution-privilege.ts     # type: 'problem'  (default: error)
   utils/
-    constants.ts   # brand string, sync-callback methods, rule defaults
+    constants.ts   # brand string, sync-callback methods, privilege markers, rule defaults
     ast.ts         # AST shape helpers (no type info)
-    types.ts       # TypeScript type-checker helpers + brand detection
+    types.ts       # TypeScript type-checker helpers + brand detection + JSDoc text
+    privilege.ts   # execution-privilege context resolution
     scope.ts       # scope-graph helpers (outer-scope / callback reasoning)
     callbacks.ts   # "pre-validated callback" detection (event handlers)
     createRule.ts  # shared ESLintUtils.RuleCreator with docs URLs
@@ -117,5 +120,14 @@ tests/
   intersected with `ValidContainer`; leaf components without nested handles do
   not. `Player.onScreenDisplay` is branded `ValidScreenDisplay` the same way —
   a live player’s screen display does not need a second `isValid` check.
-  `entitySpawn` / `entityLoad` stay unbranded: an earlier subscriber can remove
-  the entity before a later subscriber runs, so handlers must check `isValid`.
+  As of 0.2.0, ALL entity-subject after-event payloads stay unbranded
+  (`entitySpawn`/`entityLoad`, die/hurt/hit/heal/health-changed, effectAdd,
+  dataDrivenEntityTrigger, item drop/pickup, explosion/projectile/redstone
+  sources, entity container open/close, `playerInteractWithEntity` target):
+  after-events dispatch at end of tick, so the subject entity may already be
+  removed (production `InvalidEntityError` on `entityHitEntity.hitEntity`).
+  Before-events and acting-player after-event payloads (`itemUse.source`,
+  `playerBreakBlock.player`, `chatSend.sender`, `scriptEventReceive`) stay
+  branded. `tests/fixtures/tsconfig.json` must keep excluding
+  `valid-types-stub/` — including it merges the SHIPPED `valid-types.d.ts`
+  into the rule-test program via the consumer's triple-slash reference.

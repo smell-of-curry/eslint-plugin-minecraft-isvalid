@@ -2,11 +2,15 @@
   "compilerOptions": {
     "target": "ES2021",
     "lib": ["ES2021"],
-    "module": "CommonJS",
+    "module": "ESNext",
     "moduleResolution": "Node",
     "strict": true,
     "skipLibCheck": true,
     "noEmit": true
   },
-  "include": ["./**/*.ts"]
+  "include": ["./**/*.ts"],
+  // valid-types-stub is its own program (see valid-types-compile.test.ts);
+  // sweeping it in here would merge the SHIPPED valid-types.d.ts into the
+  // rule-test module via its triple-slash reference.
+  "exclude": ["./valid-types-stub"]
 }

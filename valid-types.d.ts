@@ -193,48 +193,25 @@ declare module '@minecraft/server' {
     ): ValidContainerSlot;
   }
 
-  interface DataDrivenEntityTriggerAfterEventSignal {
-    subscribe(
-      callback: ValidEventCallback<Minecraft.DataDrivenEntityTriggerAfterEvent>,
-      options?: Minecraft.EntityDataDrivenTriggerEventOptions
-    ): ValidEventCallback<Minecraft.DataDrivenEntityTriggerAfterEvent>;
-    unsubscribe(
-      callback: ValidEventCallback<Minecraft.DataDrivenEntityTriggerAfterEvent>
-    ): void;
-  }
-  interface EffectAddAfterEventSignal {
-    subscribe(
-      callback: ValidEventCallback<Minecraft.EffectAddAfterEvent>,
-      options?: Minecraft.EntityEventOptions
-    ): ValidEventCallback<Minecraft.EffectAddAfterEvent>;
-    unsubscribe(
-      callback: ValidEventCallback<Minecraft.EffectAddAfterEvent>
-    ): void;
-  }
+  // --- Event subscribe overloads (Valid* payloads) ---
+  //
+  // Branding policy: after-events dispatch at the END of the tick, so any
+  // entity that is the SUBJECT of the event (died, was hurt/hit/healed,
+  // exploded, was interacted with, triggered a data-driven event, …) may
+  // already have been removed by the time the handler runs — those events get
+  // NO ValidEventCallback overload and handlers must check `isValid`
+  // (same reasoning as entitySpawn/entityLoad, where an earlier subscriber can
+  // remove the entity). Before-events run synchronously while the payload is
+  // alive, and after-events whose payload is only the ACTING player
+  // (itemUse.source, playerBreakBlock.player, chatSend.sender, …) stay
+  // branded: a player leaving in the same tick is not an observed failure
+  // mode, unlike death-despawn of an event-subject entity.
   interface EffectAddBeforeEventSignal {
     subscribe(
       callback: ValidEventCallback<Minecraft.EffectAddBeforeEvent>
     ): ValidEventCallback<Minecraft.EffectAddBeforeEvent>;
     unsubscribe(
       callback: ValidEventCallback<Minecraft.EffectAddBeforeEvent>
-    ): void;
-  }
-  interface EntityDieAfterEventSignal {
-    subscribe(
-      callback: ValidEventCallback<Minecraft.EntityDieAfterEvent>,
-      options?: Minecraft.EntityEventOptions
-    ): ValidEventCallback<Minecraft.EntityDieAfterEvent>;
-    unsubscribe(
-      callback: ValidEventCallback<Minecraft.EntityDieAfterEvent>
-    ): void;
-  }
-  interface EntityHealAfterEventSignal {
-    subscribe(
-      callback: ValidEventCallback<Minecraft.EntityHealAfterEvent>,
-      options?: Minecraft.EntityHealEventOptions
-    ): ValidEventCallback<Minecraft.EntityHealAfterEvent>;
-    unsubscribe(
-      callback: ValidEventCallback<Minecraft.EntityHealAfterEvent>
     ): void;
   }
   interface EntityHealBeforeEventSignal {
@@ -246,33 +223,6 @@ declare module '@minecraft/server' {
       callback: ValidEventCallback<Minecraft.EntityHealBeforeEvent>
     ): void;
   }
-  interface EntityHitBlockAfterEventSignal {
-    subscribe(
-      callback: ValidEventCallback<Minecraft.EntityHitBlockAfterEvent>,
-      options?: Minecraft.EntityEventOptions
-    ): ValidEventCallback<Minecraft.EntityHitBlockAfterEvent>;
-    unsubscribe(
-      callback: ValidEventCallback<Minecraft.EntityHitBlockAfterEvent>
-    ): void;
-  }
-  interface EntityHitEntityAfterEventSignal {
-    subscribe(
-      callback: ValidEventCallback<Minecraft.EntityHitEntityAfterEvent>,
-      options?: Minecraft.EntityEventOptions
-    ): ValidEventCallback<Minecraft.EntityHitEntityAfterEvent>;
-    unsubscribe(
-      callback: ValidEventCallback<Minecraft.EntityHitEntityAfterEvent>
-    ): void;
-  }
-  interface EntityHurtAfterEventSignal {
-    subscribe(
-      callback: ValidEventCallback<Minecraft.EntityHurtAfterEvent>,
-      options?: Minecraft.EntityHurtAfterEventOptions
-    ): ValidEventCallback<Minecraft.EntityHurtAfterEvent>;
-    unsubscribe(
-      callback: ValidEventCallback<Minecraft.EntityHurtAfterEvent>
-    ): void;
-  }
   interface EntityHurtBeforeEventSignal {
     subscribe(
       callback: ValidEventCallback<Minecraft.EntityHurtBeforeEvent>,
@@ -280,24 +230,6 @@ declare module '@minecraft/server' {
     ): ValidEventCallback<Minecraft.EntityHurtBeforeEvent>;
     unsubscribe(
       callback: ValidEventCallback<Minecraft.EntityHurtBeforeEvent>
-    ): void;
-  }
-  interface EntityItemDropAfterEventSignal {
-    subscribe(
-      callback: ValidEventCallback<Minecraft.EntityItemDropAfterEvent>,
-      options?: Minecraft.EntityItemDropEventOptions
-    ): ValidEventCallback<Minecraft.EntityItemDropAfterEvent>;
-    unsubscribe(
-      callback: ValidEventCallback<Minecraft.EntityItemDropAfterEvent>
-    ): void;
-  }
-  interface EntityItemPickupAfterEventSignal {
-    subscribe(
-      callback: ValidEventCallback<Minecraft.EntityItemPickupAfterEvent>,
-      options?: Minecraft.EntityItemPickupEventOptions
-    ): ValidEventCallback<Minecraft.EntityItemPickupAfterEvent>;
-    unsubscribe(
-      callback: ValidEventCallback<Minecraft.EntityItemPickupAfterEvent>
     ): void;
   }
   interface EntityItemPickupBeforeEventSignal {
@@ -365,14 +297,6 @@ declare module '@minecraft/server' {
     ): ValidEventCallback<Minecraft.PlayerInteractWithBlockBeforeEvent>;
     unsubscribe(
       callback: ValidEventCallback<Minecraft.PlayerInteractWithBlockBeforeEvent>
-    ): void;
-  }
-  interface PlayerInteractWithEntityAfterEventSignal {
-    subscribe(
-      callback: ValidEventCallback<Minecraft.PlayerInteractWithEntityAfterEvent>
-    ): ValidEventCallback<Minecraft.PlayerInteractWithEntityAfterEvent>;
-    unsubscribe(
-      callback: ValidEventCallback<Minecraft.PlayerInteractWithEntityAfterEvent>
     ): void;
   }
   interface PlayerInteractWithEntityBeforeEventSignal {
@@ -486,9 +410,8 @@ declare module '@minecraft/server' {
       faceLocation: Minecraft.Vector3;
     };
   }
-  interface ProjectileHitEntityAfterEvent {
-    getEntityHit(): { entity?: ValidEntity };
-  }
+  // ProjectileHitEntityAfterEvent.getEntityHit() is intentionally NOT branded:
+  // by after-event dispatch the hit entity may already have died and despawned.
   interface ExplosionAfterEvent {
     getImpactedBlocks(): ValidBlock[];
   }
@@ -526,22 +449,6 @@ declare module '@minecraft/server' {
       callback: ValidEventCallback<Minecraft.BlockContainerOpenedAfterEvent>
     ): void;
   }
-  interface BlockExplodeAfterEventSignal {
-    subscribe(
-      callback: ValidEventCallback<Minecraft.BlockExplodeAfterEvent>
-    ): ValidEventCallback<Minecraft.BlockExplodeAfterEvent>;
-    unsubscribe(
-      callback: ValidEventCallback<Minecraft.BlockExplodeAfterEvent>
-    ): void;
-  }
-  interface ButtonPushAfterEventSignal {
-    subscribe(
-      callback: ValidEventCallback<Minecraft.ButtonPushAfterEvent>
-    ): ValidEventCallback<Minecraft.ButtonPushAfterEvent>;
-    unsubscribe(
-      callback: ValidEventCallback<Minecraft.ButtonPushAfterEvent>
-    ): void;
-  }
   interface ChatSendAfterEventSignal {
     subscribe(
       callback: ValidEventCallback<Minecraft.ChatSendAfterEvent>
@@ -556,59 +463,6 @@ declare module '@minecraft/server' {
     ): ValidEventCallback<Minecraft.ChatSendBeforeEvent>;
     unsubscribe(
       callback: ValidEventCallback<Minecraft.ChatSendBeforeEvent>
-    ): void;
-  }
-  interface EntityContainerClosedAfterEventSignal {
-    subscribe(
-      callback: ValidEventCallback<Minecraft.EntityContainerClosedAfterEvent>,
-      options?: Minecraft.EntityContainerAccessEventOptions
-    ): ValidEventCallback<Minecraft.EntityContainerClosedAfterEvent>;
-    unsubscribe(
-      callback: ValidEventCallback<Minecraft.EntityContainerClosedAfterEvent>
-    ): void;
-  }
-  interface EntityContainerOpenedAfterEventSignal {
-    subscribe(
-      callback: ValidEventCallback<Minecraft.EntityContainerOpenedAfterEvent>,
-      options?: Minecraft.EntityContainerAccessEventOptions
-    ): ValidEventCallback<Minecraft.EntityContainerOpenedAfterEvent>;
-    unsubscribe(
-      callback: ValidEventCallback<Minecraft.EntityContainerOpenedAfterEvent>
-    ): void;
-  }
-  interface EntityHealthChangedAfterEventSignal {
-    subscribe(
-      callback: ValidEventCallback<Minecraft.EntityHealthChangedAfterEvent>,
-      options?: Minecraft.EntityEventOptions
-    ): ValidEventCallback<Minecraft.EntityHealthChangedAfterEvent>;
-    unsubscribe(
-      callback: ValidEventCallback<Minecraft.EntityHealthChangedAfterEvent>
-    ): void;
-  }
-  interface EntityStartSneakingAfterEventSignal {
-    subscribe(
-      callback: ValidEventCallback<Minecraft.EntityStartSneakingAfterEvent>,
-      options?: Minecraft.EntitySneakingChangedEventOptions
-    ): ValidEventCallback<Minecraft.EntityStartSneakingAfterEvent>;
-    unsubscribe(
-      callback: ValidEventCallback<Minecraft.EntityStartSneakingAfterEvent>
-    ): void;
-  }
-  interface EntityUpgradeAfterEventSignal {
-    subscribe(
-      callback: ValidEventCallback<Minecraft.EntityUpgradeAfterEvent>,
-      options?: Minecraft.EntityDataDrivenTriggerEventOptions
-    ): ValidEventCallback<Minecraft.EntityUpgradeAfterEvent>;
-    unsubscribe(
-      callback: ValidEventCallback<Minecraft.EntityUpgradeAfterEvent>
-    ): void;
-  }
-  interface ExplosionAfterEventSignal {
-    subscribe(
-      callback: ValidEventCallback<Minecraft.ExplosionAfterEvent>
-    ): ValidEventCallback<Minecraft.ExplosionAfterEvent>;
-    unsubscribe(
-      callback: ValidEventCallback<Minecraft.ExplosionAfterEvent>
     ): void;
   }
   interface ExplosionBeforeEventSignal {
@@ -785,60 +639,12 @@ declare module '@minecraft/server' {
       callback: ValidEventCallback<Minecraft.PlayerUseNameTagAfterEvent>
     ): void;
   }
-  interface PressurePlatePopAfterEventSignal {
-    subscribe(
-      callback: ValidEventCallback<Minecraft.PressurePlatePopAfterEvent>
-    ): ValidEventCallback<Minecraft.PressurePlatePopAfterEvent>;
-    unsubscribe(
-      callback: ValidEventCallback<Minecraft.PressurePlatePopAfterEvent>
-    ): void;
-  }
-  interface PressurePlatePushAfterEventSignal {
-    subscribe(
-      callback: ValidEventCallback<Minecraft.PressurePlatePushAfterEvent>
-    ): ValidEventCallback<Minecraft.PressurePlatePushAfterEvent>;
-    unsubscribe(
-      callback: ValidEventCallback<Minecraft.PressurePlatePushAfterEvent>
-    ): void;
-  }
-  interface ProjectileHitBlockAfterEventSignal {
-    subscribe(
-      callback: ValidEventCallback<Minecraft.ProjectileHitBlockAfterEvent>
-    ): ValidEventCallback<Minecraft.ProjectileHitBlockAfterEvent>;
-    unsubscribe(
-      callback: ValidEventCallback<Minecraft.ProjectileHitBlockAfterEvent>
-    ): void;
-  }
-  interface ProjectileHitEntityAfterEventSignal {
-    subscribe(
-      callback: ValidEventCallback<Minecraft.ProjectileHitEntityAfterEvent>
-    ): ValidEventCallback<Minecraft.ProjectileHitEntityAfterEvent>;
-    unsubscribe(
-      callback: ValidEventCallback<Minecraft.ProjectileHitEntityAfterEvent>
-    ): void;
-  }
   interface ServerMessageAfterEventSignal {
     subscribe(
       callback: ValidEventCallback<Minecraft.MessageReceiveAfterEvent>
     ): ValidEventCallback<Minecraft.MessageReceiveAfterEvent>;
     unsubscribe(
       callback: ValidEventCallback<Minecraft.MessageReceiveAfterEvent>
-    ): void;
-  }
-  interface TargetBlockHitAfterEventSignal {
-    subscribe(
-      callback: ValidEventCallback<Minecraft.TargetBlockHitAfterEvent>
-    ): ValidEventCallback<Minecraft.TargetBlockHitAfterEvent>;
-    unsubscribe(
-      callback: ValidEventCallback<Minecraft.TargetBlockHitAfterEvent>
-    ): void;
-  }
-  interface TripWireTripAfterEventSignal {
-    subscribe(
-      callback: ValidEventCallback<Minecraft.TripWireTripAfterEvent>
-    ): ValidEventCallback<Minecraft.TripWireTripAfterEvent>;
-    unsubscribe(
-      callback: ValidEventCallback<Minecraft.TripWireTripAfterEvent>
     ): void;
   }
 }

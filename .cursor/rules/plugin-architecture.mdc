@@ -13,9 +13,12 @@ This repo is a type-aware ESLint plugin for the Minecraft Bedrock Script API.
   **default export**, created via `createRule` from `src/utils/createRule.ts`.
 - `src/utils/*` — split by concern:
   - `constants.ts`: the validated-reference brand string, sync-callback method
-    set, and the default `trackedTypes` / `trackedModules` / `safeProperties`.
+    set, privilege JSDoc markers, and the default `trackedTypes` /
+    `trackedModules` / `safeProperties`.
   - `ast.ts`: AST-only helpers (no `TypeChecker`).
-  - `types.ts`: `TypeChecker`-based helpers + brand detection.
+  - `types.ts`: `TypeChecker`-based helpers + brand detection + JSDoc text.
+  - `privilege.ts`: execution-privilege context resolution for
+    `require-execution-privilege`.
   - `scope.ts`: scope-graph reasoning (outer-scope, sync-callback boundaries,
     for-of-await). Safe capture boundaries are sync-only; prevalidated event
     callbacks do not make outer captures safe.

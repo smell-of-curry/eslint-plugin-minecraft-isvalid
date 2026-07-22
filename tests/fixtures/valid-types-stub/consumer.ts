@@ -49,10 +49,24 @@ world.afterEvents.chatSend.subscribe(event => {
   expectValidPlayer(event.sender);
 });
 
+// Projectile-hit payloads stay plain: the projectile despawns on impact and
+// the hit entity may already have died by after-event dispatch.
 world.afterEvents.projectileHitEntity.subscribe(event => {
-  expectValidEntity(event.projectile);
+  type ProjectileHasBrand =
+    '__validMinecraftReferenceBrand' extends keyof typeof event.projectile
+      ? true
+      : false;
+  const _projectileHasBrand: ProjectileHasBrand = false;
+  void _projectileHasBrand;
   const hit = event.getEntityHit();
-  if (hit.entity) expectValidEntity(hit.entity);
+  if (hit.entity) {
+    type HitHasBrand =
+      '__validMinecraftReferenceBrand' extends keyof typeof hit.entity
+        ? true
+        : false;
+    const _hitHasBrand: HitHasBrand = false;
+    void _hitHasBrand;
+  }
 });
 
 world.afterEvents.playerSwingStart.subscribe(event => {
@@ -71,11 +85,17 @@ world.afterEvents.playerInventoryItemChange.subscribe(event => {
   expectValidPlayer(event.player);
 });
 
-// Optioned filter signals: native EntityEventOptions / EntityHurtBeforeEventOptions.
+// Entity-subject after-events stay plain: the hit entity may already have
+// died and despawned by end-of-tick after-event dispatch.
 world.afterEvents.entityHitEntity.subscribe(
   ({ damagingEntity, hitEntity }) => {
-    expectValidEntity(damagingEntity);
-    expectValidEntity(hitEntity);
+    type HitHasBrand =
+      '__validMinecraftReferenceBrand' extends keyof typeof hitEntity
+        ? true
+        : false;
+    const _hitHasBrand: HitHasBrand = false;
+    void _hitHasBrand;
+    void damagingEntity;
   },
   { entityTypes: ['minecraft:zombie'] }
 );
@@ -84,10 +104,14 @@ world.beforeEvents.entityHurt.subscribe(({ hurtEntity }) => {
   expectValidEntity(hurtEntity);
 }, {});
 
-// Native PlayerInteractWithEntityAfter has no options parameter.
+// Interaction target stays plain: an earlier subscriber (or the interaction
+// itself) can remove the target before this handler runs.
 world.afterEvents.playerInteractWithEntity.subscribe(({ player, target }) => {
-  expectValidPlayer(player);
-  expectValidEntity(target);
+  type TargetHasBrand =
+    '__validMinecraftReferenceBrand' extends keyof typeof target ? true : false;
+  const _targetHasBrand: TargetHasBrand = false;
+  void _targetHasBrand;
+  void player;
 });
 
 // Spawn/load payloads stay plain: an earlier subscriber can remove the entity

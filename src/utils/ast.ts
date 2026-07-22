@@ -84,6 +84,57 @@ export function getRootIdentifier(
 }
 
 /**
+ * @param node Candidate function node.
+ * @returns true if the node is a function-like expression/declaration.
+ */
+export function isFunctionNode(
+  node: TSESTree.Node
+): node is
+  | TSESTree.ArrowFunctionExpression
+  | TSESTree.FunctionExpression
+  | TSESTree.FunctionDeclaration {
+  return (
+    node.type === AST_NODE_TYPES.ArrowFunctionExpression ||
+    node.type === AST_NODE_TYPES.FunctionExpression ||
+    node.type === AST_NODE_TYPES.FunctionDeclaration
+  );
+}
+
+/**
+ * Finds the first `await`/`yield` in a subtree, skipping nested function
+ * bodies (which have their own async/generator context).
+ *
+ * @param node The subtree root.
+ * @returns the first await/yield node, or null.
+ */
+export function findFirstAwait(node: TSESTree.Node): TSESTree.Node | null {
+  if (
+    node.type === AST_NODE_TYPES.AwaitExpression ||
+    node.type === AST_NODE_TYPES.YieldExpression
+  )
+    return node;
+  if (isFunctionNode(node)) return null;
+
+  for (const key of Object.keys(node) as (keyof typeof node)[]) {
+    if (key === 'parent') continue;
+    const value = node[key];
+    if (!value || typeof value !== 'object') continue;
+    if (Array.isArray(value)) {
+      for (const item of value) {
+        if (item && typeof item === 'object' && 'type' in item) {
+          const found = findFirstAwait(item as unknown as TSESTree.Node);
+          if (found) return found;
+        }
+      }
+    } else if ('type' in value) {
+      const found = findFirstAwait(value as unknown as TSESTree.Node);
+      if (found) return found;
+    }
+  }
+  return null;
+}
+
+/**
  * Recursively determines whether a subtree contains an `await` or `yield`
  * expression, without descending into nested function boundaries (which have
  * their own async/generator context).

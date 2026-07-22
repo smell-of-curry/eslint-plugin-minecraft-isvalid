@@ -155,6 +155,47 @@ export function isForOfVariableInLoopWithAwait(
 }
 
 /**
+ * Resolves a call's callee identifier to a function declared in the same file:
+ * a function declaration, or a variable bound to an arrow/function expression.
+ * Imported bindings, member calls, and parameters resolve to null.
+ *
+ * @param callee The callee expression of a call.
+ * @param sourceCode The source code, used to resolve scopes.
+ * @returns the function node, or null when the callee is not a same-file function.
+ */
+export function resolveSameFileFunction(
+  callee: TSESTree.Node,
+  sourceCode: SourceCode
+):
+  | TSESTree.FunctionDeclaration
+  | TSESTree.FunctionExpression
+  | TSESTree.ArrowFunctionExpression
+  | null {
+  if (callee.type !== AST_NODE_TYPES.Identifier) return null;
+
+  let search: Scope | null = sourceCode.getScope(callee);
+  while (search) {
+    const variable = search.set.get(callee.name);
+    if (variable) {
+      for (const def of variable.defs) {
+        if (def.node.type === AST_NODE_TYPES.FunctionDeclaration)
+          return def.node;
+        if (
+          def.node.type === AST_NODE_TYPES.VariableDeclarator &&
+          def.node.init &&
+          (def.node.init.type === AST_NODE_TYPES.FunctionExpression ||
+            def.node.init.type === AST_NODE_TYPES.ArrowFunctionExpression)
+        )
+          return def.node.init;
+      }
+      return null;
+    }
+    search = search.upper;
+  }
+  return null;
+}
+
+/**
  * Finds the nearest scope (walking upward) that declares the given name.
  *
  * @param accessScope The scope to start searching from.

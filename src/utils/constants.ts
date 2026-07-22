@@ -98,3 +98,66 @@ export const DEFAULT_SAFE_PROPERTIES: Readonly<
  * pre-validated references (e.g. the body of a `ValidEventCallback`).
  */
 export const PREVALIDATED_SCOPE_GUARD = '__prevalidated_scope__';
+
+/**
+ * JSDoc marker sentences from `@minecraft/server` that forbid a function call
+ * in restricted-execution mode (formerly "read-only mode").
+ */
+export const FORBIDDEN_IN_RESTRICTED_CALL_MARKERS = [
+  "This function can't be called in restricted-execution mode.",
+  "This function can't be called in read-only mode.",
+] as const;
+
+/**
+ * JSDoc marker sentences that forbid editing a property in restricted-execution
+ * mode (formerly "read-only mode").
+ */
+export const FORBIDDEN_IN_RESTRICTED_EDIT_MARKERS = [
+  "This property can't be edited in restricted-execution mode.",
+  "This property can't be edited in read-only mode.",
+] as const;
+
+/**
+ * JSDoc marker sentences that allow a function call in early-execution mode.
+ */
+export const EARLY_EXECUTION_CALL_MARKERS = [
+  'This function can be called in early-execution mode.',
+] as const;
+
+/**
+ * JSDoc marker sentences that allow reading a property in early-execution mode.
+ */
+export const EARLY_EXECUTION_READ_MARKERS = [
+  'This property can be read in early-execution mode.',
+] as const;
+
+/**
+ * JSDoc marker sentences on `subscribe`/`register*` callback parameters that
+ * declare the privilege of the closure body.
+ */
+export const RESTRICTED_CLOSURE_MARKER =
+  'This closure is called with restricted-execution privilege.';
+export const EARLY_CLOSURE_MARKER =
+  'This closure is called with early-execution privilege.';
+
+/**
+ * `system.*` methods whose callback arguments escape to default execution
+ * privilege.
+ */
+export const PRIVILEGE_ESCAPE_METHODS = new Set([
+  'run',
+  'runTimeout',
+  'runInterval',
+  'runJob',
+]);
+
+/**
+ * Promise instance methods whose callbacks are coroutine resumptions.
+ * Escape semantics depend on the surrounding privilege (restricted → default;
+ * early → stays early).
+ */
+export const PROMISE_CONTINUATION_METHODS = new Set([
+  'then',
+  'catch',
+  'finally',
+]);

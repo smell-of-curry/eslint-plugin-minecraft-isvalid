@@ -55,10 +55,11 @@ only fire where a real invalidation boundary was crossed.
 
 ## Rules
 
-| Rule                                                                           | Description                                                           | Recommended |
-| ------------------------------------------------------------------------------ | --------------------------------------------------------------------- | ----------- |
-| [`require-is-valid-check`](docs/rules/require-is-valid-check.md)               | Ensure references are validated before use after invalidation points. | `error`     |
-| [`no-unnecessary-is-valid-check`](docs/rules/no-unnecessary-is-valid-check.md) | Warn when checking `isValid` on references already known to be valid. | `warn`      |
+| Rule                                                                           | Description                                                                | Recommended |
+| ------------------------------------------------------------------------------ | -------------------------------------------------------------------------- | ----------- |
+| [`require-is-valid-check`](docs/rules/require-is-valid-check.md)               | Ensure references are validated before use after invalidation points.      | `error`     |
+| [`no-unnecessary-is-valid-check`](docs/rules/no-unnecessary-is-valid-check.md) | Warn when checking `isValid` on references already known to be valid.      | `warn`      |
+| [`require-execution-privilege`](docs/rules/require-execution-privilege.md)     | Disallow APIs illegal in restricted-execution or early-execution contexts. | `error`     |
 
 ## Installation
 
@@ -86,6 +87,7 @@ export default tseslint.config({
   rules: {
     'minecraft-isvalid/require-is-valid-check': 'error',
     'minecraft-isvalid/no-unnecessary-is-valid-check': 'warn',
+    'minecraft-isvalid/require-execution-privilege': 'error',
   },
 });
 ```

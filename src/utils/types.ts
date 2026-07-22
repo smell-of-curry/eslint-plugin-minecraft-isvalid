@@ -3,10 +3,14 @@ import type {
   TSESLint,
   TSESTree,
 } from '@typescript-eslint/utils';
-import type * as ts from 'typescript';
+import * as ts from 'typescript';
 
 import { getRootIdentifier, stripLeftHandSideWrappers } from './ast';
-import { DEFAULT_TRACKED_TYPES, VALID_REFERENCE_BRAND } from './constants';
+import {
+  DEFAULT_TRACKED_MODULES,
+  DEFAULT_TRACKED_TYPES,
+  VALID_REFERENCE_BRAND,
+} from './constants';
 
 /** Parser services guaranteed to carry full type information. */
 export type TypeAwareServices = ParserServicesWithTypeInformation;
@@ -153,4 +157,188 @@ export function typeOrMembersHavePrevalidatedBrand(
     if (typeHasPrevalidatedBrand(propType)) return true;
   }
   return false;
+}
+
+/**
+ * Determines whether a symbol is declared in one of the tracked modules
+ * (matched by ambient module name or `node_modules/<module>/` path).
+ *
+ * @param symbol The symbol whose declarations are inspected.
+ * @param trackedModules Module names treated as Script API origins.
+ * @returns true if the symbol originates from a tracked module.
+ */
+export function symbolBelongsToTrackedModule(
+  symbol: ts.Symbol,
+  trackedModules: readonly string[] = DEFAULT_TRACKED_MODULES
+): boolean {
+  const declarations = symbol.getDeclarations();
+  if (!declarations?.length) return false;
+
+  return declarations.some(declaration => {
+    let parent: ts.Node | undefined = declaration.parent;
+    while (parent) {
+      if (ts.isModuleDeclaration(parent) && ts.isStringLiteral(parent.name)) {
+        if (trackedModules.includes(parent.name.text)) return true;
+      }
+      parent = parent.parent;
+    }
+    const fileName = declaration.getSourceFile().fileName;
+    return trackedModules.some(moduleName => {
+      const nodeModulesPattern = new RegExp(
+        `[\\\\/]node_modules[\\\\/]${moduleName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}[\\\\/]`
+      );
+      return nodeModulesPattern.test(fileName);
+    });
+  });
+}
+
+/**
+ * Whether a property symbol is declared as a **class member** (property
+ * declaration or accessor on a `class`). Only class members back native
+ * getters/setters that can enforce execution privileges at runtime — enum
+ * members, interface/type-literal properties (e.g. `Vector3.x`), and
+ * module-level `const`/variable exports are plain JS values that never throw.
+ *
+ * @param symbol The property symbol to inspect.
+ * @returns true if any declaration is a member of a class.
+ */
+export function isClassMemberProperty(symbol: ts.Symbol): boolean {
+  if (symbol.flags & ts.SymbolFlags.EnumMember) return false;
+  const declarations = symbol.getDeclarations();
+  if (!declarations?.length) return false;
+
+  return declarations.some(decl => {
+    if (
+      !ts.isPropertyDeclaration(decl) &&
+      !ts.isGetAccessorDeclaration(decl) &&
+      !ts.isSetAccessorDeclaration(decl) &&
+      !ts.isPropertySignature(decl)
+    )
+      return false;
+    return (
+      ts.isClassDeclaration(decl.parent) || ts.isClassExpression(decl.parent)
+    );
+  });
+}
+
+/**
+ * Collects the full JSDoc text associated with a symbol, including `@remarks`
+ * body text and `@param` / `@returns` tag comments (where closure-privilege
+ * markers live on `subscribe` methods).
+ *
+ * @param symbol The symbol to inspect.
+ * @param checker The TypeScript type checker.
+ * @returns concatenated documentation text, or an empty string.
+ */
+export function getSymbolDocumentationText(
+  symbol: ts.Symbol,
+  checker: ts.TypeChecker
+): string {
+  const parts: string[] = [];
+  const displayParts = symbol.getDocumentationComment(checker);
+  if (displayParts.length) parts.push(ts.displayPartsToString(displayParts));
+
+  for (const decl of symbol.getDeclarations() ?? []) {
+    const jsDocs = ts.getJSDocCommentsAndTags(decl);
+    for (const doc of jsDocs) {
+      const comment = jsDocCommentToString(doc.comment);
+      if (comment) parts.push(comment);
+      if ('tags' in doc && Array.isArray(doc.tags)) {
+        for (const tag of doc.tags) {
+          const tagComment = jsDocCommentToString(tag.comment);
+          if (tagComment) parts.push(tagComment);
+        }
+      }
+    }
+  }
+
+  return parts.join('\n');
+}
+
+/**
+ * Resolves the TypeScript symbol for a call expression's callee (following
+ * aliases), or null when it cannot be resolved.
+ *
+ * @param node The call expression.
+ * @param services Type-aware parser services.
+ * @param checker The TypeScript type checker.
+ * @returns the callee symbol, or null.
+ */
+export function getCalleeSymbol(
+  node: TSESTree.CallExpression,
+  services: TypeAwareServices,
+  checker: ts.TypeChecker
+): ts.Symbol | null {
+  const tsCallee = services.esTreeNodeToTSNodeMap.get(node.callee as never) as
+    | ts.Node
+    | undefined;
+  if (!tsCallee) return null;
+
+  let symbol = checker.getSymbolAtLocation(tsCallee);
+  if (!symbol) {
+    const type = checker.getTypeAtLocation(tsCallee);
+    const sigs = type.getCallSignatures();
+    const decl = sigs[0]?.getDeclaration();
+    if (decl) {
+      const declSymbol = checker.getSymbolAtLocation(decl);
+      if (declSymbol) symbol = declSymbol;
+      else if ('symbol' in decl && decl.symbol)
+        symbol = decl.symbol as ts.Symbol;
+    }
+  }
+  if (!symbol) return null;
+  if (symbol.flags & ts.SymbolFlags.Alias)
+    return checker.getAliasedSymbol(symbol);
+  return symbol;
+}
+
+/**
+ * Resolves the TypeScript symbol for a member expression's property.
+ *
+ * @param node The member expression.
+ * @param services Type-aware parser services.
+ * @param checker The TypeScript type checker.
+ * @returns the property symbol, or null.
+ */
+export function getPropertySymbol(
+  node: TSESTree.MemberExpression,
+  services: TypeAwareServices,
+  checker: ts.TypeChecker
+): ts.Symbol | null {
+  const tsNode = services.esTreeNodeToTSNodeMap.get(node as never) as
+    | ts.Node
+    | undefined;
+  if (!tsNode || !ts.isPropertyAccessExpression(tsNode)) {
+    // Fall back to the property identifier location for computed/non-mapped nodes.
+    if (node.property.type !== 'Identifier') return null;
+    const tsProp = services.esTreeNodeToTSNodeMap.get(
+      node.property as never
+    ) as ts.Node | undefined;
+    if (!tsProp) return null;
+    const symbol = checker.getSymbolAtLocation(tsProp);
+    if (!symbol) return null;
+    if (symbol.flags & ts.SymbolFlags.Alias)
+      return checker.getAliasedSymbol(symbol);
+    return symbol;
+  }
+
+  const symbol = checker.getSymbolAtLocation(tsNode.name);
+  if (!symbol) return null;
+  if (symbol.flags & ts.SymbolFlags.Alias)
+    return checker.getAliasedSymbol(symbol);
+  return symbol;
+}
+
+/**
+ * Converts a JSDoc comment value into a plain string.
+ *
+ * @param comment The JSDoc comment value from the TypeScript AST.
+ * @returns the string content, or an empty string.
+ */
+function jsDocCommentToString(
+  comment: string | ts.NodeArray<ts.JSDocComment> | undefined
+): string {
+  if (!comment) return '';
+  if (typeof comment === 'string') return comment;
+  return ts.getTextOfJSDocComment(comment) ?? '';
 }
