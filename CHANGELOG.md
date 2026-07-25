@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.2.1
+
+### Entity queries are no longer branded `Valid*`
+
+- `world.getEntity`, `Dimension.getEntities`, and
+  `Dimension.getEntitiesAtBlockLocation` now return plain `Entity` references
+  in `valid-types.d.ts`. Query results are routinely stored past the tick or
+  iterated by sweeps that remove entities mid-loop (a removed mount takes its
+  riders with it), so a brand taken at query time was unsound for the dominant
+  usage patterns — production Sentry data showed `InvalidEntityError` throws
+  from exactly these paths.
+- `require-is-valid-check` therefore now requires an `isValid` check before
+  non-safe use of any entity obtained from those APIs, and
+  `no-unnecessary-is-valid-check` no longer flags such checks as redundant.
+- Player queries (`world.getAllPlayers`, `world.getPlayers`,
+  `Dimension.getPlayers`) stay branded: script code does not despawn players
+  mid-loop, and a player leaving invalidates at tick boundaries.
+
 ## 0.2.0
 
 ### New rule: `require-execution-privilege`

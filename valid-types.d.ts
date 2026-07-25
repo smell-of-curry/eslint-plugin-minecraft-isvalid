@@ -128,10 +128,16 @@ declare module '@minecraft/server' {
                                         >;
                                       }
                                     : T;
+  // Entity queries (`world.getEntity`, `Dimension.getEntities`,
+  // `Dimension.getEntitiesAtBlockLocation`) are intentionally NOT branded:
+  // results are routinely stored past the tick or iterated by loops that
+  // remove entities mid-sweep (a removed mount takes its riders with it),
+  // so a brand taken at query time is unsound for the dominant usage
+  // patterns. Player queries stay branded — script code does not despawn
+  // players mid-loop, and a player leaving invalidates at tick boundaries.
   interface World {
     getAllPlayers(): ValidPlayer[];
     getPlayers(options?: Minecraft.EntityQueryOptions): ValidPlayer[];
-    getEntity(id: string): ValidEntity | undefined;
   }
   interface Entity {
     getComponent<T extends string>(
@@ -158,8 +164,8 @@ declare module '@minecraft/server' {
   }
   interface Dimension {
     getBlock(location: Minecraft.Vector3): ValidBlock | undefined;
-    getEntities(options?: Minecraft.EntityQueryOptions): ValidEntity[];
-    getEntitiesAtBlockLocation(location: Minecraft.Vector3): ValidEntity[];
+    // getEntities / getEntitiesAtBlockLocation intentionally unbranded — see
+    // the World interface note above.
     getPlayers(options?: Minecraft.EntityQueryOptions): ValidPlayer[];
   }
   interface Block {

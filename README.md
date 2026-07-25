@@ -108,7 +108,11 @@ export default [
 The rules get most of their precision from a structural _brand_ that marks a
 reference as "already validated" — e.g. `ValidPlayer = Player & { readonly __validMinecraftReferenceBrand?: true }`.
 APIs that always return live handles (`world.getAllPlayers()`, event payloads,
-…) are typed to return the branded variant.
+…) are typed to return the branded variant. Entity queries (`world.getEntity`,
+`Dimension.getEntities`, `Dimension.getEntitiesAtBlockLocation`) intentionally
+return plain `Entity`: their results are routinely stored past the tick or
+iterated by sweeps that remove entities mid-loop, so a brand taken at query
+time would be unsound.
 
 This package ships that augmentation. Activate it once anywhere in your project:
 

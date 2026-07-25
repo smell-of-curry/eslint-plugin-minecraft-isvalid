@@ -167,7 +167,9 @@ declare module '@minecraft/server' {
   }
 
   export class Dimension {
-    getEntities(): ValidEntity[];
+    // Intentionally unbranded (matches valid-types.d.ts): query results are
+    // stored past the tick / invalidated by mid-loop removals.
+    getEntities(): Entity[];
     getBlock(location: {
       x: number;
       y: number;
@@ -483,7 +485,8 @@ declare module '@minecraft/server' {
      */
     readonly beforeEvents: WorldBeforeEvents;
     getAllPlayers(): ValidPlayer[];
-    getEntity(id: string): ValidEntity | undefined;
+    // Intentionally unbranded (matches valid-types.d.ts).
+    getEntity(id: string): Entity | undefined;
     /**
      * @remarks
      * Returns a dimension object.

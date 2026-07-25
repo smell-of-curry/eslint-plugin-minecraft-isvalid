@@ -17,6 +17,18 @@ ruleTester.run('no-unnecessary-is-valid-check', rule, {
       `,
     },
     {
+      name: 'isValid check on an unbranded getEntity result is required',
+      code: `
+        import { world } from '@minecraft/server';
+        function f(id: string) {
+          const entity = world.getEntity(id);
+          if (entity && entity.isValid) {
+            entity.kill();
+          }
+        }
+      `,
+    },
+    {
       name: 'branded reference re-checked after an await is legitimate',
       code: `
         import { world, system } from '@minecraft/server';
@@ -207,19 +219,6 @@ ruleTester.run('no-unnecessary-is-valid-check', rule, {
           if (!potion) return false;
           if (!potion.isValid) return false;
           return potion.potionEffectType.id;
-        }
-      `,
-      errors: [{ messageId: 'unnecessaryIsValidCheck' }],
-    },
-    {
-      name: 'isValid on a branded reference narrowed from getEntity',
-      code: `
-        import { world } from '@minecraft/server';
-        function f(id: string) {
-          const entity = world.getEntity(id);
-          if (entity && entity.isValid) {
-            entity.kill();
-          }
         }
       `,
       errors: [{ messageId: 'unnecessaryIsValidCheck' }],

@@ -16,6 +16,29 @@ ruleTester.run('require-is-valid-check', rule, {
       `,
     },
     {
+      name: 'getEntities loop variable revalidated before use',
+      code: `
+        import { world } from '@minecraft/server';
+        function f() {
+          for (const entity of world.getDimension('overworld').getEntities()) {
+            if (!entity.isValid) continue;
+            entity.kill();
+          }
+        }
+      `,
+    },
+    {
+      name: 'getEntity result guarded before use',
+      code: `
+        import { world } from '@minecraft/server';
+        function f(id: string) {
+          const entity = world.getEntity(id);
+          if (!entity?.isValid) return;
+          entity.kill();
+        }
+      `,
+    },
+    {
       name: 'inventory container from getComponent is branded ValidContainer',
       code: `
         import { world } from '@minecraft/server';
@@ -429,6 +452,29 @@ ruleTester.run('require-is-valid-check', rule, {
         import { Player } from '@minecraft/server';
         function f(player: Player) {
           player.kill();
+        }
+      `,
+      errors: [{ messageId: 'missingIsValidCheck' }],
+    },
+    {
+      name: 'getEntities loop variable requires an isValid check (unbranded query)',
+      code: `
+        import { world } from '@minecraft/server';
+        function f() {
+          for (const entity of world.getDimension('overworld').getEntities()) {
+            entity.kill();
+          }
+        }
+      `,
+      errors: [{ messageId: 'missingIsValidCheck' }],
+    },
+    {
+      name: 'getEntity result requires an isValid check (unbranded query)',
+      code: `
+        import { world } from '@minecraft/server';
+        function f(id: string) {
+          const entity = world.getEntity(id);
+          entity?.kill();
         }
       `,
       errors: [{ messageId: 'missingIsValidCheck' }],
