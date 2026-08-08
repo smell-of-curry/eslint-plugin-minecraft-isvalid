@@ -19,11 +19,13 @@ src/
     require-is-valid-check.ts          # type: 'problem'  (default: error)
     no-unnecessary-is-valid-check.ts   # type: 'suggestion' (default: warn)
     require-execution-privilege.ts     # type: 'problem'  (default: error)
+    require-chunk-loaded-check.ts      # type: 'problem'  (default: warn in recommended)
   utils/
     constants.ts   # brand string, sync-callback methods, privilege markers, rule defaults
     ast.ts         # AST shape helpers (no type info)
     types.ts       # TypeScript type-checker helpers + brand detection + JSDoc text
     privilege.ts   # execution-privilege context resolution
+    chunk.ts       # isChunkLoaded guard key helpers for require-chunk-loaded-check
     scope.ts       # scope-graph helpers (outer-scope / callback reasoning)
     callbacks.ts   # "pre-validated callback" detection (event handlers)
     createRule.ts  # shared ESLintUtils.RuleCreator with docs URLs
@@ -114,6 +116,11 @@ tests/
 
 ## Learned Workspace Facts
 
+- `require-chunk-loaded-check` discovers Dimension APIs via JSDoc
+  `LocationInUnloadedChunkError` (doc text + `@throws` tags), keys proofs as
+  `dimensionExpr@@locationExpr`, and does **not** treat `Entity.isValid` as a
+  chunk proof. `Block` members are excluded (covered by isValid). Volume /
+  `UnloadedChunksError` APIs are deferred.
 - `ValidCallbackValue` already brands `BlockComponent` / `EntityComponent` /
   `ItemComponent` subtypes from `getComponent`. Inventory needs special aliases
   because `.container` stays a plain `Container` under class merge and must be

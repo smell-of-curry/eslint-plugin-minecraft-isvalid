@@ -48,6 +48,13 @@ Once you _have_ checked (or the API guarantees a live handle),
 **`no-unnecessary-is-valid-check`** flags the leftover checks so they don't pile
 up as noise.
 
+Separately, many `Dimension` APIs (`spawnEntity`, `setBlockType`, …) throw
+`LocationInUnloadedChunkError` when the target chunk is not loaded — even if an
+entity handle is still valid. **`require-chunk-loaded-check`** requires a matching
+`dimension.isChunkLoaded(location)` proof in the same synchronous scope (cleared
+after `await` / deferred callbacks), discovered from `@throws` /
+`{@link LocationInUnloadedChunkError}` in the installed typings.
+
 The rules are **type-aware**: they use TypeScript type information — plus an
 optional `Valid*` type-branding convention (see below) — to track exactly which
 references are known-valid at each point, so they stay quiet on safe code and
@@ -60,6 +67,7 @@ only fire where a real invalidation boundary was crossed.
 | [`require-is-valid-check`](docs/rules/require-is-valid-check.md)               | Ensure references are validated before use after invalidation points.      | `error`     |
 | [`no-unnecessary-is-valid-check`](docs/rules/no-unnecessary-is-valid-check.md) | Warn when checking `isValid` on references already known to be valid.      | `warn`      |
 | [`require-execution-privilege`](docs/rules/require-execution-privilege.md)     | Disallow APIs illegal in restricted-execution or early-execution contexts. | `error`     |
+| [`require-chunk-loaded-check`](docs/rules/require-chunk-loaded-check.md)       | Ensure Dimension location APIs check `isChunkLoaded` first.                | `warn`      |
 
 ## Installation
 
@@ -88,6 +96,7 @@ export default tseslint.config({
     'minecraft-isvalid/require-is-valid-check': 'error',
     'minecraft-isvalid/no-unnecessary-is-valid-check': 'warn',
     'minecraft-isvalid/require-execution-privilege': 'error',
+    'minecraft-isvalid/require-chunk-loaded-check': 'warn',
   },
 });
 ```

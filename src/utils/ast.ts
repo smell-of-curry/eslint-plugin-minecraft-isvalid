@@ -20,6 +20,66 @@ export function isIsValidMember(node: TSESTree.MemberExpression): boolean {
 }
 
 /**
+ * Determines whether a member expression accesses the `isChunkLoaded` member,
+ * handling both dotted and computed forms.
+ *
+ * @param node The member expression to inspect.
+ * @returns true if the member being accessed is `isChunkLoaded`.
+ */
+export function isIsChunkLoadedMember(
+  node: TSESTree.MemberExpression
+): boolean {
+  if (!node.computed && node.property.type === AST_NODE_TYPES.Identifier) {
+    return node.property.name === 'isChunkLoaded';
+  }
+
+  return (
+    node.computed &&
+    node.property.type === AST_NODE_TYPES.Literal &&
+    node.property.value === 'isChunkLoaded'
+  );
+}
+
+/**
+ * Builds a stable string key for a left-hand-side expression chain, used to
+ * match guard targets with later uses (`trainer.dimension`, `loc`, …).
+ *
+ * @param expression The expression to key.
+ * @param getText Source-text lookup for computed property keys.
+ * @returns the key, or null when the expression is not a stable chain.
+ */
+export function getExpressionKey(
+  expression: TSESTree.LeftHandSideExpression,
+  getText: (node: TSESTree.Node) => string
+): string | null {
+  const node = stripLeftHandSideWrappers(expression);
+
+  if (node.type === AST_NODE_TYPES.Identifier) return node.name;
+  if (node.type === AST_NODE_TYPES.ThisExpression) return 'this';
+  if (node.type === AST_NODE_TYPES.Super) return 'super';
+  if (node.type !== AST_NODE_TYPES.MemberExpression) return null;
+
+  const objectKey = getExpressionKey(
+    node.object as TSESTree.LeftHandSideExpression,
+    getText
+  );
+  if (!objectKey) return null;
+
+  if (node.computed) return `${objectKey}[${getText(node.property)}]`;
+
+  if (node.property.type === AST_NODE_TYPES.Identifier) {
+    return `${objectKey}.${node.property.name}`;
+  }
+
+  const property = node.property as { type: string; name?: string };
+  if (property.type === 'PrivateIdentifier' && property.name) {
+    return `${objectKey}.#${property.name}`;
+  }
+
+  return null;
+}
+
+/**
  * Strips transparent expression wrappers (non-null assertions, `as`/`satisfies`
  * casts and optional-chaining `ChainExpression`s) to reach the underlying
  * expression.

@@ -1,5 +1,6 @@
 export * from './ast';
 export * from './callbacks';
+export * from './chunk';
 export * from './constants';
 export * from './createRule';
 export * from './privilege';

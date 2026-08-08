@@ -161,3 +161,26 @@ export const PROMISE_CONTINUATION_METHODS = new Set([
   'catch',
   'finally',
 ]);
+
+/**
+ * Error type name documented on `@minecraft/server` APIs that require a loaded
+ * chunk at a point location (see `Dimension.isChunkLoaded`).
+ */
+export const LOCATION_IN_UNLOADED_CHUNK_ERROR = 'LocationInUnloadedChunkError';
+
+/**
+ * Type name of the Script API dimension handle. Chunk-loaded checks hang off
+ * `Dimension` methods (not `Block` members, which are covered by isValid).
+ */
+export const DIMENSION_TYPE_NAME = 'Dimension';
+
+/**
+ * Type name of the Script API point-location struct used by Dimension APIs.
+ */
+export const VECTOR3_TYPE_NAME = 'Vector3';
+
+/**
+ * Separator used when composing a chunk-guard key from a dimension expression
+ * key and a location expression key (`dim@@loc`).
+ */
+export const CHUNK_GUARD_KEY_SEPARATOR = '@@';

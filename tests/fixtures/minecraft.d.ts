@@ -46,6 +46,7 @@ declare module '@minecraft/server' {
     readonly id: string;
     readonly typeId: string;
     readonly isValid: boolean;
+    readonly location: Vector3;
     /**
      * @remarks
      * Given name of the entity.
@@ -162,30 +163,74 @@ declare module '@minecraft/server' {
   export class Block {
     readonly isValid: boolean;
     readonly typeId: string;
-    readonly location: { x: number; y: number; z: number };
+    readonly location: Vector3;
+    readonly dimension: Dimension;
+    /**
+     * @remarks
+     * Sets the block type.
+     *
+     * @throws
+     * {@link LocationInUnloadedChunkError}
+     */
     setType(typeId: string): void;
+  }
+
+  /**
+   * Thrown when the chunk for a provided location is not loaded.
+   */
+  export class LocationInUnloadedChunkError extends Error {
+    private constructor();
   }
 
   export class Dimension {
     // Intentionally unbranded (matches valid-types.d.ts): query results are
     // stored past the tick / invalidated by mid-loop removals.
     getEntities(): Entity[];
-    getBlock(location: {
-      x: number;
-      y: number;
-      z: number;
-    }): ValidBlock | undefined;
+    /**
+     * @remarks
+     * Returns a block at the given location, or undefined.
+     *
+     * @throws
+     * {@link LocationInUnloadedChunkError}
+     */
+    getBlock(location: Vector3): ValidBlock | undefined;
     getPlayers(): ValidPlayer[];
+    /**
+     * Returns true if the chunk at the given location is loaded
+     * (and valid for use with scripting).
+     *
+     * @param location
+     * Location to check if the chunk is loaded.
+     */
+    isChunkLoaded(location: Vector3): boolean;
+    /**
+     * @remarks
+     * Sets a block in the world using a BlockType.
+     *
+     * This function can't be called in restricted-execution mode.
+     *
+     * @throws
+     * {@link LocationInUnloadedChunkError}
+     */
+    setBlockType(location: Vector3, blockType: string): void;
     /**
      * @remarks
      * Creates a new entity (e.g., a mob) at the specified location.
      *
      * This function can't be called in restricted-execution mode.
+     *
+     * @throws
+     * {@link LocationInUnloadedChunkError}
      */
-    spawnEntity(
-      identifier: string,
-      location: { x: number; y: number; z: number }
-    ): Entity;
+    spawnEntity(identifier: string, location: Vector3): Entity;
+    /**
+     * @remarks
+     * Spawns a particle at the given location.
+     *
+     * @throws
+     * {@link LocationInUnloadedChunkError}
+     */
+    spawnParticle(effectName: string, location: Vector3): void;
   }
 
   export type ValidEntity = ValidMinecraftReference<Entity>;

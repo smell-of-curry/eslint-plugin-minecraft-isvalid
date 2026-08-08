@@ -9,7 +9,9 @@ import { getRootIdentifier, stripLeftHandSideWrappers } from './ast';
 import {
   DEFAULT_TRACKED_MODULES,
   DEFAULT_TRACKED_TYPES,
+  LOCATION_IN_UNLOADED_CHUNK_ERROR,
   VALID_REFERENCE_BRAND,
+  VECTOR3_TYPE_NAME,
 } from './constants';
 
 /** Parser services guaranteed to carry full type information. */
@@ -341,4 +343,146 @@ function jsDocCommentToString(
   if (!comment) return '';
   if (typeof comment === 'string') return comment;
   return ts.getTextOfJSDocComment(comment) ?? '';
+}
+
+/**
+ * Whether a type (or any union/intersection/base constituent) is named
+ * `typeName`.
+ *
+ * @param type The type to inspect.
+ * @param typeName The symbol/alias name to match.
+ * @param seen Types already visited, to guard against cycles.
+ * @returns true if the type matches.
+ */
+export function typeHasName(
+  type: ts.Type,
+  typeName: string,
+  seen: Set<ts.Type> = new Set()
+): boolean {
+  if (seen.has(type)) return false;
+  seen.add(type);
+
+  if ('types' in type && Array.isArray(type.types)) {
+    return (type.types as ts.Type[]).some(sub =>
+      typeHasName(sub, typeName, seen)
+    );
+  }
+
+  const symbol = type.aliasSymbol ?? type.getSymbol();
+  if (symbol?.getName() === typeName) return true;
+
+  const bases = (type as ts.InterfaceType).getBaseTypes?.() ?? [];
+  for (const base of bases) {
+    if (typeHasName(base, typeName, seen)) return true;
+  }
+  return false;
+}
+
+/**
+ * Whether a symbol's JSDoc documents throwing the given error type — via
+ * flattened documentation text (incl. `{@link ErrorName}`) or structured
+ * `@throws` tags.
+ *
+ * @param symbol The API symbol to inspect.
+ * @param checker The TypeScript type checker.
+ * @param errorName The error class name to look for.
+ * @returns true if the docs mention the error.
+ */
+export function symbolDocumentsThrownError(
+  symbol: ts.Symbol,
+  checker: ts.TypeChecker,
+  errorName: string
+): boolean {
+  if (getSymbolDocumentationText(symbol, checker).includes(errorName))
+    return true;
+
+  for (const decl of symbol.getDeclarations() ?? []) {
+    for (const doc of ts.getJSDocCommentsAndTags(decl)) {
+      if (!('tags' in doc) || !Array.isArray(doc.tags)) continue;
+      for (const tag of doc.tags) {
+        if (tag.tagName?.text !== 'throws' && tag.tagName?.text !== 'throw')
+          continue;
+        // Prefer structured `@throws {ErrorName}` when present.
+        if ('typeExpression' in tag && tag.typeExpression) {
+          const typeExpression = tag.typeExpression as {
+            type?: { getText(): string };
+          };
+          const typeText = typeExpression.type?.getText?.() ?? '';
+          if (typeText === errorName || typeText.endsWith(`.${errorName}`))
+            return true;
+        }
+        if (jsDocCommentToString(tag.comment).includes(errorName)) return true;
+      }
+    }
+  }
+
+  return false;
+}
+
+/**
+ * Whether a symbol documents throwing {@link LOCATION_IN_UNLOADED_CHUNK_ERROR}.
+ *
+ * @param symbol The API symbol to inspect.
+ * @param checker The TypeScript type checker.
+ * @returns true if the docs mention `LocationInUnloadedChunkError`.
+ */
+export function symbolThrowsLocationInUnloadedChunkError(
+  symbol: ts.Symbol,
+  checker: ts.TypeChecker
+): boolean {
+  return symbolDocumentsThrownError(
+    symbol,
+    checker,
+    LOCATION_IN_UNLOADED_CHUNK_ERROR
+  );
+}
+
+/**
+ * Collects parameter indexes whose declared type is {@link VECTOR3_TYPE_NAME}
+ * across the symbol's call signatures.
+ *
+ * @param symbol The callable symbol (typically a Dimension method).
+ * @param checker The TypeScript type checker.
+ * @returns sorted unique parameter indexes typed as `Vector3`.
+ */
+export function getVector3ParameterIndexes(
+  symbol: ts.Symbol,
+  checker: ts.TypeChecker
+): number[] {
+  const indexes = new Set<number>();
+
+  const considerSignature = (signature: ts.Signature): void => {
+    signature.getParameters().forEach((param, index) => {
+      const decl = param.valueDeclaration ?? param.declarations?.[0];
+      if (!decl) return;
+      const type = checker.getTypeOfSymbolAtLocation(param, decl);
+      if (typeHasName(type, VECTOR3_TYPE_NAME)) indexes.add(index);
+    });
+  };
+
+  for (const decl of symbol.getDeclarations() ?? []) {
+    if (
+      ts.isMethodDeclaration(decl) ||
+      ts.isMethodSignature(decl) ||
+      ts.isFunctionDeclaration(decl) ||
+      ts.isFunctionExpression(decl) ||
+      ts.isCallSignatureDeclaration(decl)
+    ) {
+      const signature = checker.getSignatureFromDeclaration(decl);
+      if (signature) considerSignature(signature);
+    }
+  }
+
+  // Fall back to the symbol's type when declarations lack signatures (e.g.
+  // some ambient patterns).
+  if (indexes.size === 0) {
+    const decl = symbol.getDeclarations()?.[0];
+    if (decl) {
+      const type = checker.getTypeOfSymbolAtLocation(symbol, decl);
+      for (const signature of type.getCallSignatures())
+        considerSignature(signature);
+    }
+  }
+
+  return [...indexes].sort((a, b) => a - b);
 }
