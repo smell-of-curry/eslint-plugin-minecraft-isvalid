@@ -55,6 +55,12 @@ entity handle is still valid. **`require-chunk-loaded-check`** requires a matchi
 after `await` / deferred callbacks), discovered from `@throws` /
 `{@link LocationInUnloadedChunkError}` in the installed typings.
 
+**`require-is-valid-call-check`** does the same for methods that throw
+`DisconnectedError` (`AsyncPlayerJoinBeforeEvent.allowJoin` /
+`disallowJoin` / `disconnect`, and any later callback method whose JSDoc
+documents that error). The proof is a call, `receiver.isValid()`, not a
+property read. It clears after `await` / deferred callbacks.
+
 The rules are **type-aware**: they use TypeScript type information — plus an
 optional `Valid*` type-branding convention (see below) — to track exactly which
 references are known-valid at each point, so they stay quiet on safe code and
@@ -68,6 +74,7 @@ only fire where a real invalidation boundary was crossed.
 | [`no-unnecessary-is-valid-check`](docs/rules/no-unnecessary-is-valid-check.md) | Warn when checking `isValid` on references already known to be valid.      | `warn`      |
 | [`require-execution-privilege`](docs/rules/require-execution-privilege.md)     | Disallow APIs illegal in restricted-execution or early-execution contexts. | `error`     |
 | [`require-chunk-loaded-check`](docs/rules/require-chunk-loaded-check.md)       | Ensure Dimension location APIs check `isChunkLoaded` first.                | `warn`      |
+| [`require-is-valid-call-check`](docs/rules/require-is-valid-call-check.md)     | Ensure `DisconnectedError` methods call `receiver.isValid()` first.        | `error`     |
 
 ## Installation
 
@@ -97,6 +104,7 @@ export default tseslint.config({
     'minecraft-isvalid/no-unnecessary-is-valid-check': 'warn',
     'minecraft-isvalid/require-execution-privilege': 'error',
     'minecraft-isvalid/require-chunk-loaded-check': 'warn',
+    'minecraft-isvalid/require-is-valid-call-check': 'error',
   },
 });
 ```

@@ -7,9 +7,9 @@ import {
 import {
   branchGuaranteesEarlyExit,
   branchGuaranteesFunctionExit,
+  CHUNK_GUARD_KEY_SEPARATOR,
   collectNegativeChunkGuardKeys,
   collectPositiveChunkGuardKeys,
-  CHUNK_GUARD_KEY_SEPARATOR,
   collectPositiveChunkGuardKeysAfterLastInvalidation,
   createRule,
   DEFAULT_TRACKED_MODULES,

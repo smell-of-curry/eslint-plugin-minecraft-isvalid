@@ -20,6 +20,7 @@ src/
     no-unnecessary-is-valid-check.ts   # type: 'suggestion' (default: warn)
     require-execution-privilege.ts     # type: 'problem'  (default: error)
     require-chunk-loaded-check.ts      # type: 'problem'  (default: warn in recommended)
+    require-is-valid-call-check.ts     # type: 'problem'  (default: error)
   utils/
     constants.ts   # brand string, sync-callback methods, privilege markers, rule defaults
     ast.ts         # AST shape helpers (no type info)
@@ -120,7 +121,19 @@ tests/
   `LocationInUnloadedChunkError` (doc text + `@throws` tags), keys proofs as
   `dimensionExpr@@locationExpr`, and does **not** treat `Entity.isValid` as a
   chunk proof. `Block` members are excluded (covered by isValid). Volume /
-  `UnloadedChunksError` APIs are deferred.
+  `UnloadedChunksError` APIs are deferred. It only marks a direct `Dimension`
+  call. A helper that already calls `isChunkLoaded` and throws a plain
+  `Error` (`ItemHolder.create` → `Failed to spawn ItemHolder entity: chunk
+  not loaded`) hides `spawnEntity`, so callers such as the crate spin are
+  not marked. `Dimension.playSound` does not document
+  `LocationInUnloadedChunkError` either.
+- `require-is-valid-call-check` discovers methods via JSDoc `DisconnectedError`
+  (default modules `@minecraft/server` and `@minecraft/server-admin`). The
+  proof is a no-arg `receiver.isValid()` **call** in the same synchronous
+  stretch — a property read does not count, because on
+  `AsyncPlayerJoinBeforeEvent` `isValid` is a method. Proofs clear after
+  `await` / `yield` and do not cross deferred callbacks. `try/catch` is not a
+  proof. Safe reads (`name`) are not targets.
 - `ValidCallbackValue` already brands `BlockComponent` / `EntityComponent` /
   `ItemComponent` subtypes from `getComponent`. Inventory needs special aliases
   because `.container` stays a plain `Container` under class merge and must be

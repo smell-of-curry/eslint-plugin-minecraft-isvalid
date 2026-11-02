@@ -20,6 +20,28 @@ export function isIsValidMember(node: TSESTree.MemberExpression): boolean {
 }
 
 /**
+ * Receiver of an `isValid()` call, or null when `expression` is not one.
+ * A property read (`entity.isValid`) does not count: some handles expose
+ * `isValid` as a method, and the bare function reference is always truthy.
+ *
+ * @param expression The expression to inspect.
+ * @returns the call receiver, or null.
+ */
+export function getIsValidCallReceiver(
+  expression: TSESTree.Expression
+): TSESTree.LeftHandSideExpression | null {
+  const node = stripExpressionWrappers(expression);
+  if (node.type !== AST_NODE_TYPES.CallExpression) return null;
+  if (node.arguments.length > 0) return null;
+  if (node.callee.type === AST_NODE_TYPES.Super) return null;
+
+  const callee = stripExpressionWrappers(node.callee);
+  if (callee.type !== AST_NODE_TYPES.MemberExpression) return null;
+  if (!isIsValidMember(callee)) return null;
+  return callee.object as TSESTree.LeftHandSideExpression;
+}
+
+/**
  * Determines whether a member expression accesses the `isChunkLoaded` member,
  * handling both dotted and computed forms.
  *

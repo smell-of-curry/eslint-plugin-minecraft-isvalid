@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.4.0
+
+### New rule: `require-is-valid-call-check`
+
+- Flags methods whose JSDoc documents `DisconnectedError`
+  (`AsyncPlayerJoinBeforeEvent.allowJoin`, `disallowJoin`, `disconnect`, and
+  any later callback method with the same throw) unless `receiver.isValid()`
+  was called in the same synchronous scope.
+- The proof is a call. A property read of `isValid` does not count.
+- Proofs clear after `await` / `yield` and do not cross deferred callbacks
+  (`system.run`, `system.runTimeout`). Sync array callbacks inherit them.
+- Recommended config enables the rule as `error`. Default modules are
+  `@minecraft/server` and `@minecraft/server-admin`.
+
 ## 0.2.1
 
 ### Entity queries are no longer branded `Valid*`

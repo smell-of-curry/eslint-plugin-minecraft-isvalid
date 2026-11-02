@@ -169,6 +169,22 @@ export const PROMISE_CONTINUATION_METHODS = new Set([
 export const LOCATION_IN_UNLOADED_CHUNK_ERROR = 'LocationInUnloadedChunkError';
 
 /**
+ * Error type name documented on Script API methods that touch a client which
+ * may already have disconnected (see `AsyncPlayerJoinBeforeEvent.isValid`).
+ */
+export const DISCONNECTED_ERROR = 'DisconnectedError';
+
+/**
+ * Modules whose methods are scanned for {@link DISCONNECTED_ERROR}. Includes
+ * `@minecraft/server` so a future callback there is covered without a rule
+ * change.
+ */
+export const DEFAULT_DISCONNECTED_MODULES = [
+  '@minecraft/server',
+  '@minecraft/server-admin',
+] as const;
+
+/**
  * Type name of the Script API dimension handle. Chunk-loaded checks hang off
  * `Dimension` methods (not `Block` members, which are covered by isValid).
  */

@@ -9,6 +9,7 @@ import { getRootIdentifier, stripLeftHandSideWrappers } from './ast';
 import {
   DEFAULT_TRACKED_MODULES,
   DEFAULT_TRACKED_TYPES,
+  DISCONNECTED_ERROR,
   LOCATION_IN_UNLOADED_CHUNK_ERROR,
   VALID_REFERENCE_BRAND,
   VECTOR3_TYPE_NAME,
@@ -435,6 +436,20 @@ export function symbolThrowsLocationInUnloadedChunkError(
     checker,
     LOCATION_IN_UNLOADED_CHUNK_ERROR
   );
+}
+
+/**
+ * Whether a symbol documents throwing {@link DISCONNECTED_ERROR}.
+ *
+ * @param symbol The API symbol to inspect.
+ * @param checker The TypeScript type checker.
+ * @returns true if the docs mention `DisconnectedError`.
+ */
+export function symbolThrowsDisconnectedError(
+  symbol: ts.Symbol,
+  checker: ts.TypeChecker
+): boolean {
+  return symbolDocumentsThrownError(symbol, checker, DISCONNECTED_ERROR);
 }
 
 /**
