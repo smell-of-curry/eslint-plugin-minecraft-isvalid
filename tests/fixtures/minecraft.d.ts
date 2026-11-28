@@ -431,7 +431,34 @@ declare module '@minecraft/server' {
     unsubscribe(callback: (event: EntityRemoveBeforeEvent) => void): void;
   }
 
+  /**
+   * Block on an event payload stays plain. The player stays branded.
+   * Mirrors shipped ValidEventPayload.
+   */
+  export interface PlayerBreakBlockBeforeEvent {
+    readonly block: Block;
+    readonly player: Player;
+    cancel: boolean;
+  }
+
+  export interface PlayerBreakBlockBeforeEventSignal {
+    /**
+     * @remarks
+     * This function can't be called in restricted-execution mode.
+     *
+     * This function can be called in early-execution mode.
+     */
+    subscribe(
+      callback: ValidEventCallback<PlayerBreakBlockBeforeEvent>
+    ): ValidEventCallback<PlayerBreakBlockBeforeEvent>;
+  }
+
   export interface WorldBeforeEvents {
+    /**
+     * @remarks
+     * This property can be read in early-execution mode.
+     */
+    readonly playerBreakBlock: PlayerBreakBlockBeforeEventSignal;
     /**
      * @remarks
      * This property can be read in early-execution mode.

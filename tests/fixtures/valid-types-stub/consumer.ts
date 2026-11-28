@@ -3,6 +3,8 @@
 import type {} from '../../../valid-types.d.ts';
 
 import type {
+  ChatSendAfterEvent,
+  Dimension,
   Entity,
   ItemPotionComponent,
   ItemStack,
@@ -12,6 +14,7 @@ import type {
   ValidItemStack,
   ValidMinecraftReference,
   ValidPlayer,
+  Vector3,
 } from '@minecraft/server';
 import { system, world } from '@minecraft/server';
 
@@ -45,8 +48,12 @@ if (inventory) {
 const potion = itemStack.getComponent('potion');
 if (potion) expectValidItemPotion(potion);
 
+function forwardChat(_event: ChatSendAfterEvent): void {}
+
+// A branded payload still passes where the plain event type is expected.
 world.afterEvents.chatSend.subscribe(event => {
   expectValidPlayer(event.sender);
+  forwardChat(event);
 });
 
 // Projectile-hit payloads stay plain: the projectile despawns on impact and
@@ -80,6 +87,34 @@ world.afterEvents.playerGameModeChange.subscribe(event => {
 world.beforeEvents.playerGameModeChange.subscribe(event => {
   expectValidPlayer(event.player);
 });
+
+// Event payload blocks stay plain (chunk may already be unloaded). Acting
+// players stay branded. getBlock() still returns a branded block.
+world.beforeEvents.playerBreakBlock.subscribe(event => {
+  expectValidPlayer(event.player);
+  type BreakBlockHasBrand =
+    '__validMinecraftReferenceBrand' extends keyof typeof event.block
+      ? true
+      : false;
+  const _breakBlockHasBrand: BreakBlockHasBrand = false;
+  void _breakBlockHasBrand;
+});
+
+world.afterEvents.playerPlaceBlock.subscribe(event => {
+  expectValidPlayer(event.player);
+  type PlaceBlockHasBrand =
+    '__validMinecraftReferenceBrand' extends keyof typeof event.block
+      ? true
+      : false;
+  const _placeBlockHasBrand: PlaceBlockHasBrand = false;
+  void _placeBlockHasBrand;
+});
+
+function blockFromApi(dimension: Dimension, location: Vector3): void {
+  const block = dimension.getBlock(location);
+  if (block) expectValidBlock(block);
+}
+void blockFromApi;
 
 world.afterEvents.playerInventoryItemChange.subscribe(event => {
   expectValidPlayer(event.player);

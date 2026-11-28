@@ -124,7 +124,7 @@ tests/
   `UnloadedChunksError` APIs are deferred. It only marks a direct `Dimension`
   call. A helper that already calls `isChunkLoaded` and throws a plain
   `Error` (`ItemHolder.create` → `Failed to spawn ItemHolder entity: chunk
-  not loaded`) hides `spawnEntity`, so callers such as the crate spin are
+not loaded`) hides `spawnEntity`, so callers such as the crate spin are
   not marked. `Dimension.playSound` does not document
   `LocationInUnloadedChunkError` either.
 - `require-is-valid-call-check` discovers methods via JSDoc `DisconnectedError`
@@ -148,6 +148,11 @@ tests/
   removed (production `InvalidEntityError` on `entityHitEntity.hitEntity`).
   Before-events and acting-player after-event payloads (`itemUse.source`,
   `playerBreakBlock.player`, `chatSend.sender`, `scriptEventReceive`) stay
-  branded. `tests/fixtures/tsconfig.json` must keep excluding
+  branded. As of 0.5.0, `Block` fields on event payloads stay plain
+  (`ValidEventPayload`): the chunk can already be unloaded, including on
+  before-events. `getBlock` and raycasts stay branded. Passing a handle to a
+  non-native parameter with no `Valid*` brand is not a use. An `await` in a
+  `for`/`while`/`for-of` body invalidates loop-carried handles at the top of
+  the next iteration. `tests/fixtures/tsconfig.json` must keep excluding
   `valid-types-stub/` — including it merges the SHIPPED `valid-types.d.ts`
   into the rule-test program via the consumer's triple-slash reference.

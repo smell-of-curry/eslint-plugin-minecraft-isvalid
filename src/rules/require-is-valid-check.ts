@@ -10,11 +10,13 @@ import {
   DEFAULT_SAFE_PROPERTIES,
   DEFAULT_TRACKED_MODULES,
   DEFAULT_TRACKED_TYPES,
+  getInnermostCarryingLoop,
   getRootIdentifier,
   getTypeOfNode as getTypeOfNodeShared,
   isForOfVariableInLoopWithAwait as isForOfVariableInLoopWithAwaitShared,
   isFromOuterFunctionScope as isFromOuterFunctionScopeShared,
   isIsValidMember,
+  isLoopCarriedAcrossAwait,
   isOnlyThroughSafeCallbacks as isOnlyThroughSafeCallbacksShared,
   isPrevalidatedCallbackNode as isPrevalidatedCallbackNodeShared,
   isSyncCallbackNode,
@@ -22,6 +24,7 @@ import {
   stripExpressionWrappers,
   stripLeftHandSideWrappers,
   subtreeContainsAwait,
+  typeHasPrevalidatedBrand,
   VALID_REFERENCE_BRAND,
 } from '../utils';
 
@@ -176,6 +179,11 @@ export const requireIsValidCheck = createRule<RuleOptions, MessageIds>({
       node: TSESTree.Node;
       keys: string[];
     }[] = [];
+    /**
+     * Positive `isValid` keys from a `while`/`for` test. They cover the body
+     * until an `await` in that loop, then the set is cleared.
+     */
+    const loopTestGuards = new Map<TSESTree.Node, Set<string>>();
 
     return {
       Program(node) {
@@ -342,6 +350,7 @@ export const requireIsValidCheck = createRule<RuleOptions, MessageIds>({
       },
       CallExpression(node) {
         const guardedArgIdx = getValidTypeGuardArgIndex(node);
+        const nativeCallee = isTrackedModuleCallee(node);
         for (let i = 0; i < node.arguments.length; i++) {
           if (i === guardedArgIdx) continue;
           const argument = node.arguments[i];
@@ -349,6 +358,10 @@ export const requireIsValidCheck = createRule<RuleOptions, MessageIds>({
             inspectReferenceUsage(argument.argument);
             continue;
           }
+          // Passing a handle into a non-native parameter that does not claim
+          // Valid* is the callee's problem. Native calls and branded
+          // parameters still count as uses.
+          if (!nativeCallee && argumentDelegatesValidation(argument)) continue;
           inspectReferenceUsage(argument);
         }
       },
@@ -360,6 +373,12 @@ export const requireIsValidCheck = createRule<RuleOptions, MessageIds>({
           }
           inspectReferenceUsage(argument);
         }
+      },
+      'WhileStatement > .test:exit'(node: TSESTree.Expression) {
+        registerLoopTestGuards(node);
+      },
+      'ForStatement > .test:exit'(node: TSESTree.Expression) {
+        registerLoopTestGuards(node);
       },
       'AwaitExpression:exit'(node) {
         invalidateAllGuards(node);
@@ -599,6 +618,7 @@ export const requireIsValidCheck = createRule<RuleOptions, MessageIds>({
       if (!rootId) return false;
 
       if (isForOfVariableInLoopWithAwaitShared(rootId, sourceCode)) return true;
+      if (isLoopCarriedAcrossAwait(rootId, sourceCode)) return true;
 
       return (
         isFromOuterFunctionScope(rootId) && !isOnlyThroughSafeCallbacks(rootId)
@@ -800,11 +820,13 @@ export const requireIsValidCheck = createRule<RuleOptions, MessageIds>({
         pattern.type === AST_NODE_TYPES.ObjectPattern ||
         pattern.type === AST_NODE_TYPES.ArrayPattern
       ) {
-        // Prevalidated event callbacks may destructure `{ player }` before the
-        // binding's inferred type is branded; still treat those locals as
-        // known-valid for this sync stretch.
+        // Prevalidated event callbacks may destructure `{ player }`. Guard
+        // bindings that are actually branded. A plain tracked handle
+        // (`block`) is not covered just because a sibling (`player`) is.
         if (fromPrevalidatedCallback) {
-          guardBindingPattern(pattern, () => true);
+          guardBindingPattern(pattern, node =>
+            guardPrevalidatedCallbackBinding(node)
+          );
           return;
         }
         guardPrevalidatedBindingPattern(pattern);
@@ -866,6 +888,35 @@ export const requireIsValidCheck = createRule<RuleOptions, MessageIds>({
         node.type === AST_NODE_TYPES.ObjectPattern ||
         node.type === AST_NODE_TYPES.ArrayPattern
       );
+    }
+
+    /**
+     * Whether a destructured event-callback binding should start guarded.
+     * A plain `Block` is not known-valid just because the callback is.
+     * Other bindings stay guarded (the callback's player/entity contract).
+     *
+     * @param node The binding to inspect.
+     * @returns true if the binding is known-valid for this callback.
+     */
+    function guardPrevalidatedCallbackBinding(
+      node: TSESTree.LeftHandSideExpression
+    ): boolean {
+      return !isUnbrandedBlock(node);
+    }
+
+    /**
+     * Whether `expression` is a `Block` with no Valid* brand. A guard on the
+     * parent event does not prove the chunk is still loaded.
+     *
+     * @param expression The member or binding being used.
+     * @returns true if this block still needs its own `isValid` check.
+     */
+    function isUnbrandedBlock(
+      expression: TSESTree.LeftHandSideExpression
+    ): boolean {
+      const type = getTypeOfNode(expression);
+      if (!type || getTrackedTypeNameFromType(type) !== 'Block') return false;
+      return !isPrevalidatedType(type);
     }
 
     function isPrevalidatedReference(
@@ -1010,6 +1061,7 @@ export const requireIsValidCheck = createRule<RuleOptions, MessageIds>({
      * @param atNode The await/yield (or for-await) that triggered invalidation.
      */
     function invalidateAllGuards(atNode: TSESTree.Node) {
+      clearLoopTestGuardsAt(atNode);
       const exitingBranch = findAlwaysExitingIfBranch(atNode);
 
       if (exitingBranch) {
@@ -1094,9 +1146,195 @@ export const requireIsValidCheck = createRule<RuleOptions, MessageIds>({
       const baseObject = node.object as TSESTree.LeftHandSideExpression;
       const baseKey = getExpressionKey(baseObject);
       if (!baseKey) return false;
-      if (isGuardedAcrossSyncBoundaries(baseKey)) return true;
+      if (guardCoversUse(baseKey, baseObject)) return true;
 
       return isBaseObjectGuardedAcrossSyncBoundaries(baseObject);
+    }
+
+    /**
+     * Whether `key` is guarded for this use. A guard established before an
+     * awaiting loop does not cover the next iteration; only a guard inside
+     * that loop does. Sync callbacks inside the loop still see it.
+     *
+     * @param key The expression guard key.
+     * @param expression The reference being used.
+     * @returns true if a visible guard covers the use.
+     */
+    function guardCoversUse(
+      key: string,
+      expression: TSESTree.LeftHandSideExpression
+    ): boolean {
+      const rootId = getRootIdentifier(expression);
+      if (!rootId || !isLoopCarriedAcrossAwait(rootId, sourceCode)) {
+        return isGuardedAcrossSyncBoundaries(key);
+      }
+      return isGuardedInsideCarryingLoop(key, rootId, expression);
+    }
+
+    /**
+     * Whether `key` has a guard in a scope nested inside the awaiting loop
+     * that carries `rootId`.
+     *
+     * @param key The expression guard key.
+     * @param rootId The carried binding.
+     * @returns true if an in-loop guard is visible.
+     */
+    function isGuardedInsideCarryingLoop(
+      key: string,
+      rootId: TSESTree.Identifier,
+      use: TSESTree.Node
+    ): boolean {
+      const loop = getInnermostCarryingLoop(rootId, sourceCode);
+      if (!loop) return false;
+      if (loopTestCoversUse(key, use, loop)) return true;
+      for (let index = scopeStack.length - 1; index >= 0; index--) {
+        const scope = scopeStack[index];
+        if (!isNodeWithin(scope.node, loop)) break;
+        const count = scope.guards.get(key);
+        if (count && count > 0) return true;
+        if (!scope.isFunctionBoundary) continue;
+        if (isSyncCallbackNode(scope.node)) continue;
+        break;
+      }
+      return false;
+    }
+
+    /**
+     * Records positive `isValid` checks in a `while` or `for` test so the
+     * body is covered until the next await in that loop.
+     *
+     * @param test The loop test expression.
+     */
+    function registerLoopTestGuards(test: TSESTree.Expression) {
+      const loop = test.parent;
+      if (
+        !loop ||
+        (loop.type !== AST_NODE_TYPES.WhileStatement &&
+          loop.type !== AST_NODE_TYPES.ForStatement)
+      )
+        return;
+      loopTestGuards.set(
+        loop,
+        new Set(resolveGuardKeys(collectPositiveGuardTargets(test)))
+      );
+    }
+
+    /**
+     * Drops loop-test guards once an await/yield in the same function has
+     * run. An await inside a nested function does not clear the outer loop.
+     *
+     * @param atNode The await or yield.
+     */
+    function clearLoopTestGuardsAt(atNode: TSESTree.Node) {
+      let current: TSESTree.Node | undefined = atNode;
+      while (current) {
+        if (
+          current.type === AST_NODE_TYPES.FunctionDeclaration ||
+          current.type === AST_NODE_TYPES.FunctionExpression ||
+          current.type === AST_NODE_TYPES.ArrowFunctionExpression
+        )
+          break;
+        loopTestGuards.get(current)?.clear();
+        current = current.parent;
+      }
+    }
+
+    /**
+     * Whether a `while`/`for` test inside `loop` checks `key` and `use` sits
+     * in that loop's body (not the test itself).
+     *
+     * @param key The expression guard key.
+     * @param use The reference being checked.
+     * @param loop The carrying loop.
+     * @returns true if the test still covers this use.
+     */
+    function loopTestCoversUse(
+      key: string,
+      use: TSESTree.Node,
+      loop: TSESTree.Node
+    ): boolean {
+      let current: TSESTree.Node | undefined = use;
+      while (current) {
+        if (
+          (current.type === AST_NODE_TYPES.WhileStatement ||
+            current.type === AST_NODE_TYPES.ForStatement) &&
+          isNodeWithin(current, loop) &&
+          isNodeWithin(use, current.body) &&
+          loopTestGuards.get(current)?.has(key)
+        )
+          return true;
+        if (current === loop) break;
+        current = current.parent;
+      }
+      return false;
+    }
+
+    /**
+     * Whether `node` is `ancestor` or nested inside it.
+     *
+     * @param node The node to test.
+     * @param ancestor The potential ancestor.
+     * @returns true if `node` is within `ancestor`.
+     */
+    function isNodeWithin(
+      node: TSESTree.Node,
+      ancestor: TSESTree.Node
+    ): boolean {
+      let current: TSESTree.Node | undefined = node;
+      while (current) {
+        if (current === ancestor) return true;
+        current = current.parent;
+      }
+      return false;
+    }
+
+    /**
+     * Whether the callee is declared in a tracked Script API module.
+     * Missing symbols are treated as native so a use is not silently dropped.
+     *
+     * @param node The call whose callee is inspected.
+     * @returns true if the callee comes from a tracked module.
+     */
+    function isTrackedModuleCallee(node: TSESTree.CallExpression): boolean {
+      const tsCallee = services.esTreeNodeToTSNodeMap.get(
+        node.callee as never
+      ) as ts.Node | undefined;
+      if (!tsCallee) return true;
+      let symbol = checker.getSymbolAtLocation(tsCallee);
+      if (!symbol) return true;
+      // ts.SymbolFlags.Alias. Type-only import of `typescript` has no runtime enum.
+      if (symbol.flags & 2097152) {
+        symbol = checker.getAliasedSymbol(symbol);
+      }
+      return symbolBelongsToTrackedModule(symbol);
+    }
+
+    /**
+     * Whether this argument is handed to a parameter that does not carry a
+     * Valid* brand. The callee (or its own lint) owns validation. Branded
+     * parameters are not delegated: the callee trusts the handle.
+     *
+     * @param argument The call argument.
+     * @returns true if the pass itself should not be reported.
+     */
+    function argumentDelegatesValidation(
+      argument: TSESTree.CallExpressionArgument
+    ): boolean {
+      if (argument.type === AST_NODE_TYPES.SpreadElement) return false;
+      const stripped = stripExpressionWrappers(argument);
+      if (
+        stripped.type !== AST_NODE_TYPES.Identifier &&
+        stripped.type !== AST_NODE_TYPES.MemberExpression
+      ) {
+        return false;
+      }
+      const tsArg = services.esTreeNodeToTSNodeMap.get(argument as never) as
+        | ts.Expression
+        | undefined;
+      if (!tsArg) return false;
+      const contextual = checker.getContextualType(tsArg);
+      if (!contextual) return false;
+      return !typeHasPrevalidatedBrand(contextual);
     }
 
     function resolveGuardKeys(
@@ -1167,9 +1405,13 @@ export const requireIsValidCheck = createRule<RuleOptions, MessageIds>({
 
       // Outer guards do not cross deferred callbacks; sync nesting still sees
       // a revalidation (or initial brand guard) from the enclosing scope.
-      if (!rootInvalidated && key && isGuardedAcrossSyncBoundaries(key)) return;
+      if (!rootInvalidated && key && guardCoversUse(key, expression)) return;
+      // A guard on the event object covers its branded members (`event.player`).
+      // It does not cover an unbranded tracked member (`event.block`): that
+      // handle has its own validity.
       if (
         !rootInvalidated &&
+        !isUnbrandedBlock(expression) &&
         isBaseObjectGuardedAcrossSyncBoundaries(expression)
       )
         return;

@@ -19,7 +19,13 @@ The rule deliberately does **not** warn when the re-check is justified:
   returns/throws does not taint the continuation),
 - when the branded reference comes from an outer scope and is reached through a
   deferred (non-synchronous) callback,
-- for a `for...of` loop variable when the loop body awaits.
+- for a `for...of` loop variable when the loop body awaits,
+- for any handle that lives across a `for` / `while` / `for-of` / `for-in`
+  iteration when that loop body awaits or yields (the check at the top of the
+  next pass is the one that matters),
+- on an event-payload `block` (before-event or after-event). The chunk can
+  already be unloaded. Acting players on those events stay branded, and so do
+  blocks returned from `getBlock` / raycasts.
 
 ## ✅ Correct
 

@@ -1,5 +1,37 @@
 # Changelog
 
+## 0.5.0
+
+### Event payload blocks are not branded
+
+- `ValidEventCallback` now brands through `ValidEventPayload`. A `Block` on an
+  event payload stays a plain `Block`. The chunk can already be unloaded when
+  the handler runs: after-events dispatch at end of tick, and before-events
+  have the same production failure. Acting players and other non-block handles
+  on those events stay branded.
+- `Dimension.getBlock`, raycasts, and custom-component callbacks still brand
+  blocks. Those paths just resolved a loaded block, or the component is
+  running on it.
+
+### `require-is-valid-check`
+
+- Passing a tracked handle to a non-native parameter is not a use when that
+  parameter's contextual type has no `Valid*` brand (plain `Entity`/`Player`,
+  a structural type such as `{ id: string }`, a type parameter, or `unknown`).
+  The callee owns validation. Passes into a `Valid*` parameter, and arguments
+  of functions declared in a tracked module, are still reported.
+- An `await`/`yield` in a `for`, `while`, `do`/`while`, `for-of`, `for-in`, or
+  `for await` body invalidates handles that live across iterations, including
+  uses that textually precede the `await`. A check inside the loop covers that
+  iteration. A `while` or `for` test that checks `isValid` covers the body
+  until the next `await`. A check before the loop does not. Bindings declared inside the
+  body stay fresh until an `await` after them.
+
+### `no-unnecessary-is-valid-check`
+
+- An `isValid` check on a loop-carried handle is not redundant when the loop
+  body awaits or yields.
+
 ## 0.4.0
 
 ### New rule: `require-is-valid-call-check`

@@ -147,6 +147,59 @@ ruleTester.run('no-unnecessary-is-valid-check', rule, {
       `,
     },
     {
+      name: 'event payload block isValid check is required',
+      code: `
+        import { world } from '@minecraft/server';
+        world.beforeEvents.playerBreakBlock.subscribe(event => {
+          if (!event.block.isValid) {
+            event.cancel = true;
+            return;
+          }
+          event.block.setType('minecraft:air');
+        });
+      `,
+    },
+    {
+      name: 'isValid on a branded handle at the top of an awaiting for-of is required',
+      code: `
+        import { system, world } from '@minecraft/server';
+        async function f(stacks: string[]) {
+          const player = world.getAllPlayers()[0];
+          for (const stack of stacks) {
+            if (!player.isValid) break;
+            void stack;
+            await system.waitTicks(1);
+          }
+        }
+      `,
+    },
+    {
+      name: 'isValid on a branded handle at the top of an awaiting for loop is required',
+      code: `
+        import { system, world } from '@minecraft/server';
+        async function f(total: number) {
+          const player = world.getAllPlayers()[0];
+          for (let index = 0; index < total; index++) {
+            if (!player.isValid) return;
+            await system.waitTicks(1);
+          }
+        }
+      `,
+    },
+    {
+      name: 'isValid on a branded handle at the top of an awaiting while loop is required',
+      code: `
+        import { system, world } from '@minecraft/server';
+        async function f() {
+          const player = world.getAllPlayers()[0];
+          while (player.isValid) {
+            await system.waitTicks(1);
+            break;
+          }
+        }
+      `,
+    },
+    {
       name: 'entityLoad payload isValid check is required',
       code: `
         import { world } from '@minecraft/server';
@@ -249,6 +302,31 @@ ruleTester.run('no-unnecessary-is-valid-check', rule, {
           }
           if (player.isValid) player.kill();
         }
+      `,
+      errors: [{ messageId: 'unnecessaryIsValidCheck' }],
+    },
+    {
+      name: 'isValid on a handle declared inside an awaiting loop is still unnecessary',
+      code: `
+        import { system, world } from '@minecraft/server';
+        async function f(ids: string[]) {
+          for (const id of ids) {
+            const player = world.getAllPlayers()[0];
+            if (player.isValid) player.sendMessage(id);
+            await system.waitTicks(1);
+          }
+        }
+      `,
+      errors: [{ messageId: 'unnecessaryIsValidCheck' }],
+    },
+    {
+      name: 'isValid on the acting player of a block event is unnecessary',
+      code: `
+        import { world } from '@minecraft/server';
+        world.beforeEvents.playerBreakBlock.subscribe(event => {
+          if (!event.player.isValid) return;
+          event.player.sendMessage('x');
+        });
       `,
       errors: [{ messageId: 'unnecessaryIsValidCheck' }],
     },

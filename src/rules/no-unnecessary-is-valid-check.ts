@@ -13,6 +13,7 @@ import {
   isForOfVariableInLoopWithAwait as isForOfVariableInLoopWithAwaitShared,
   isFromOuterFunctionScope as isFromOuterFunctionScopeShared,
   isIsValidMember,
+  isLoopCarriedAcrossAwait,
   isOnlyThroughSyncCallbacks as isOnlyThroughSyncCallbacksShared,
   typeHasPrevalidatedBrand,
 } from '../utils';
@@ -186,6 +187,7 @@ export const noUnnecessaryIsValidCheck = createRule<RuleOptions, MessageIds>({
         if (outerRef && !isOnlyThroughSyncCallbacksShared(outerRef, sourceCode))
           return;
         if (isForOfVariableInLoopWithAwaitShared(rootId, sourceCode)) return;
+        if (isLoopCarriedAcrossAwait(rootId, sourceCode)) return;
       }
 
       context.report({

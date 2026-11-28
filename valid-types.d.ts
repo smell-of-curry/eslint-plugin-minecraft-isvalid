@@ -72,8 +72,22 @@ declare module '@minecraft/server' {
   export type ValidPlayer = ValidMinecraftReference<Player>;
   export type ValidScreenDisplay = ValidMinecraftReference<ScreenDisplay>;
   export type ValidSimulatedPlayer = ValidPlayer;
+  /**
+   * Event-payload branding. Same as {@link ValidCallbackValue} except a
+   * `Block` stays plain: a block handle is valid only while its chunk is
+   * loaded, and both before-events and after-events can observe an unloaded
+   * block (after-events run at end of tick; before-events have production
+   * evidence of the same failure). `getBlock` and raycasts stay branded at
+   * their method signatures — those calls just resolved a loaded block.
+   * Acting players and other non-block handles stay branded.
+   */
+  export type ValidEventPayload<T> = T & {
+    [K in keyof T]: NonNullable<T[K]> extends Block
+      ? T[K]
+      : ValidCallbackValue<T[K]>;
+  };
   export type ValidEventCallback<TEvent> = (
-    arg0: ValidCallbackValue<TEvent>
+    arg0: ValidEventPayload<TEvent>
   ) => void;
   export type ValidBlockCustomComponent =
     ValidCallbackHandlers<Minecraft.BlockCustomComponent>;
@@ -207,11 +221,17 @@ declare module '@minecraft/server' {
   // already have been removed by the time the handler runs — those events get
   // NO ValidEventCallback overload and handlers must check `isValid`
   // (same reasoning as entitySpawn/entityLoad, where an earlier subscriber can
-  // remove the entity). Before-events run synchronously while the payload is
-  // alive, and after-events whose payload is only the ACTING player
+  // remove the entity). Before-events run synchronously while the acting
+  // player is alive, and after-events whose payload is only the ACTING player
   // (itemUse.source, playerBreakBlock.player, chatSend.sender, …) stay
-  // branded: a player leaving in the same tick is not an observed failure
+  // branded: a player leaving in the same tick is not the established failure
   // mode, unlike death-despawn of an event-subject entity.
+  //
+  // Block fields on every event payload stay plain (`ValidEventPayload`).
+  // A block is valid only while its chunk is loaded. After-events run at end
+  // of tick, and before-events have the same production failure (an unloaded
+  // block on playerBreakBlock). API reads that just resolved a loaded block
+  // (`Dimension.getBlock`, raycasts) stay branded.
   interface EffectAddBeforeEventSignal {
     subscribe(
       callback: ValidEventCallback<Minecraft.EffectAddBeforeEvent>

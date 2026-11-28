@@ -424,6 +424,82 @@ ruleTester.run('require-is-valid-check', rule, {
         });
       `,
     },
+    {
+      name: 'while test isValid covers the body until await',
+      code: `
+        import { system, world } from '@minecraft/server';
+        async function f() {
+          const player = world.getAllPlayers()[0];
+          while (Date.now() < 1 && player.isValid) {
+            player.sendMessage('x');
+            await system.waitTicks(1);
+          }
+        }
+      `,
+    },
+    {
+      name: 'for test isValid covers the body until await',
+      code: `
+        import { system, world } from '@minecraft/server';
+        async function f() {
+          const player = world.getAllPlayers()[0];
+          for (; player.isValid; ) {
+            player.sendMessage('x');
+            await system.waitTicks(1);
+          }
+        }
+      `,
+    },
+    {
+      name: 'in-loop isValid check covers the use before await',
+      code: `
+        import { system, world } from '@minecraft/server';
+        async function f(items: string[]) {
+          const player = world.getAllPlayers()[0];
+          for (const item of items) {
+            if (!player.isValid) return;
+            player.sendMessage(item);
+            await system.waitTicks(1);
+          }
+        }
+      `,
+    },
+    {
+      name: 'passing a plain handle to an unbranded parameter is the callee',
+      code: `
+        import { Entity } from '@minecraft/server';
+        function handle(entity: Entity, typeId: string): void {
+          if (!entity.isValid) return;
+          void typeId;
+        }
+        function fanout(entity: Entity) {
+          handle(entity, entity.typeId);
+        }
+      `,
+    },
+    {
+      name: 'passing a handle to a structural id parameter is not a native use',
+      code: `
+        import { Entity } from '@minecraft/server';
+        function isOnOwnBike(
+          ridden: { readonly id: string } | undefined | null
+        ): boolean {
+          return ridden?.id === 'bike';
+        }
+        function sample(ridden: Entity | null) {
+          if (isOnOwnBike(ridden)) return;
+        }
+      `,
+    },
+    {
+      name: 'acting player on a block event stays branded',
+      code: `
+        import { world } from '@minecraft/server';
+        world.beforeEvents.playerBreakBlock.subscribe(event => {
+          event.player.sendMessage('x');
+        });
+      `,
+    },
   ],
   invalid: [
     {
@@ -572,6 +648,113 @@ ruleTester.run('require-is-valid-check', rule, {
             player.kill();
           });
         }
+      `,
+      errors: [{ messageId: 'missingIsValidCheck' }],
+    },
+    {
+      name: 'branded handle used before await inside a for loop needs a check',
+      code: `
+        import { system, world } from '@minecraft/server';
+        async function f() {
+          const player = world.getAllPlayers()[0];
+          for (let index = 0; index < 2; index++) {
+            player.sendMessage('x');
+            await system.waitTicks(1);
+          }
+        }
+      `,
+      errors: [{ messageId: 'missingIsValidCheck' }],
+    },
+    {
+      name: 'while test isValid does not cover a use after await',
+      code: `
+        import { system, world } from '@minecraft/server';
+        async function f() {
+          const player = world.getAllPlayers()[0];
+          while (player.isValid) {
+            await system.waitTicks(1);
+            player.sendMessage('x');
+          }
+        }
+      `,
+      errors: [{ messageId: 'missingIsValidCheck' }],
+    },
+    {
+      name: 'branded handle used before await inside a while loop needs a check',
+      code: `
+        import { system, world } from '@minecraft/server';
+        async function f() {
+          const player = world.getAllPlayers()[0];
+          while (true) {
+            player.sendMessage('x');
+            await system.waitTicks(1);
+            break;
+          }
+        }
+      `,
+      errors: [{ messageId: 'missingIsValidCheck' }],
+    },
+    {
+      name: 'branded handle used before await inside a for-of loop needs a check',
+      code: `
+        import { system, world } from '@minecraft/server';
+        async function f(items: string[]) {
+          const player = world.getAllPlayers()[0];
+          for (const item of items) {
+            player.sendMessage(item);
+            await system.waitTicks(1);
+          }
+        }
+      `,
+      errors: [{ messageId: 'missingIsValidCheck' }],
+    },
+    {
+      name: 'guard before an awaiting loop does not cover the next iteration',
+      code: `
+        import { Player, system } from '@minecraft/server';
+        async function f(player: Player) {
+          if (!player.isValid) return;
+          for (let index = 0; index < 2; index++) {
+            player.sendMessage('x');
+            await system.waitTicks(1);
+          }
+        }
+      `,
+      errors: [{ messageId: 'missingIsValidCheck' }],
+    },
+    {
+      name: 'passing a stale branded handle to a Valid parameter is reported',
+      code: `
+        import { system, world, type ValidPlayer } from '@minecraft/server';
+        function take(player: ValidPlayer) {
+          player.sendMessage('x');
+        }
+        async function f() {
+          const player = world.getAllPlayers()[0];
+          await system.waitTicks(1);
+          take(player);
+        }
+      `,
+      errors: [{ messageId: 'missingIsValidCheck' }],
+    },
+    {
+      name: 'native call argument is still reported',
+      code: `
+        import { Entity, EntityRideableComponent } from '@minecraft/server';
+        function mount(rideable: EntityRideableComponent, rider: Entity) {
+          if (!rideable.isValid) return;
+          rideable.addRider(rider);
+        }
+      `,
+      errors: [{ messageId: 'missingIsValidCheck' }],
+    },
+    {
+      name: 'event payload block requires an isValid check',
+      code: `
+        import { world } from '@minecraft/server';
+        world.beforeEvents.playerBreakBlock.subscribe(event => {
+          event.block.setType('minecraft:air');
+        });
       `,
       errors: [{ messageId: 'missingIsValidCheck' }],
     },

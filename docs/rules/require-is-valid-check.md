@@ -2,7 +2,8 @@
 
 Ensure `@minecraft/server` instances are re-validated with `isValid` before use
 after invalidation points (an `await`/`yield`, a deferred callback such as
-`system.run`/`system.runTimeout`, or a `for...of` loop whose body awaits).
+`system.run`/`system.runTimeout`, or a `for` / `while` / `for-of` / `for-in`
+loop whose body awaits — including at the top of the next iteration).
 
 In the Bedrock Script API, native handles (`Entity`, `Player`, `Block`,
 `Container`, …) can become invalid between ticks. Reading most members of an
@@ -37,6 +38,28 @@ equivalent narrowing) before such references are used.
 - **Plain aliases** — assigning a plain tracked handle to a new variable does
   **not** make the alias known-valid. Only branded/prevalidated values are
   treated as known-valid at declaration/assignment.
+
+Passing a tracked handle into a **non-native** function is not itself a use
+when the parameter's contextual type does not carry a `Valid*` brand (plain
+`Entity` / `Player`, a structural `{ id: string }`, a type parameter,
+`unknown`, …). The callee's own uses are linted against its parameter type.
+A pass into a `Valid*` parameter is still a use: that callee trusts the
+handle. A pass into a function declared in `@minecraft/server` (for example
+`rideable.addRider(rider)`) is still a use.
+
+An `await` / `yield` in a `for`, `while`, `do`/`while`, `for-of`, `for-in`,
+or `for await` body invalidates handles that live across iterations — outer
+locals, parameters, and the loop variable — including uses that appear
+**before** the `await` in the body (they run again on the next pass). A check
+inside the loop covers the rest of that iteration. A `while` or `for` test
+that checks `isValid` covers the body until the next `await` in that loop.
+A check before the loop does not. The `for` initializer and the `for-of` / `for-in` iterable run
+once, so they keep guards from before the loop. A binding declared inside
+the body is fresh each pass and is only invalidated by an `await` after it.
+
+Event-payload `block` fields are plain `Block` (the chunk may already be
+unloaded, on before-events and after-events). Acting players on those events
+stay branded. `Dimension.getBlock` and raycasts stay branded.
 
 Reads of [`safeProperties`](#options) never require a check, because they do not
 throw on invalidated handles. This is **type-scoped**: by default only

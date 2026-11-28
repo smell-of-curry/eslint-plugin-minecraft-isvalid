@@ -99,7 +99,9 @@ declare module '@minecraft/server' {
     offset(offset: Vector3): Block | undefined;
   }
 
-  export class BlockPermutation {}
+  export class BlockPermutation {
+    readonly type: string;
+  }
 
   export class Entity {
     readonly isValid: boolean;
@@ -328,6 +330,7 @@ declare module '@minecraft/server' {
 
   export interface WorldAfterEvents {
     readonly chatSend: ChatSendAfterEventSignal;
+    readonly playerPlaceBlock: PlayerPlaceBlockAfterEventSignal;
     readonly entityHitEntity: EntityHitEntityAfterEventSignal;
     readonly entityLoad: EntityLoadAfterEventSignal;
     readonly entitySpawn: EntitySpawnAfterEventSignal;
@@ -340,6 +343,7 @@ declare module '@minecraft/server' {
 
   export interface WorldBeforeEvents {
     readonly entityHurt: EntityHurtBeforeEventSignal;
+    readonly playerBreakBlock: PlayerBreakBlockBeforeEventSignal;
     readonly playerGameModeChange: PlayerGameModeChangeBeforeEventSignal;
   }
 
@@ -399,8 +403,21 @@ declare module '@minecraft/server' {
   export class LeverActionAfterEvent {}
   export class MessageReceiveAfterEvent {}
   export class PistonActivateAfterEvent {}
-  export class PlayerBreakBlockAfterEvent {}
-  export class PlayerBreakBlockBeforeEvent {}
+  export class PlayerBreakBlockAfterEvent {
+    readonly block: Block;
+    readonly player: Player;
+  }
+  export class PlayerBreakBlockBeforeEvent {
+    readonly block: Block;
+    readonly player: Player;
+    cancel: boolean;
+  }
+  export class PlayerBreakBlockBeforeEventSignal {
+    subscribe(
+      callback: (arg0: PlayerBreakBlockBeforeEvent) => void
+    ): (arg0: PlayerBreakBlockBeforeEvent) => void;
+    unsubscribe(callback: (arg0: PlayerBreakBlockBeforeEvent) => void): void;
+  }
   export class PlayerButtonInputAfterEvent {}
   export class PlayerCancelBreakingBlockAfterEvent {}
   export class PlayerDimensionChangeAfterEvent {}
@@ -445,7 +462,16 @@ declare module '@minecraft/server' {
     ): void;
   }
   export class PlayerLeaveBeforeEvent {}
-  export class PlayerPlaceBlockAfterEvent {}
+  export class PlayerPlaceBlockAfterEvent {
+    readonly block: Block;
+    readonly player: Player;
+  }
+  export class PlayerPlaceBlockAfterEventSignal {
+    subscribe(
+      callback: (arg0: PlayerPlaceBlockAfterEvent) => void
+    ): (arg0: PlayerPlaceBlockAfterEvent) => void;
+    unsubscribe(callback: (arg0: PlayerPlaceBlockAfterEvent) => void): void;
+  }
   export class PlayerPlaceBlockBeforeEvent {}
   export class PlayerSpawnAfterEvent {}
   export class PlayerStartBreakingBlockAfterEvent {}
